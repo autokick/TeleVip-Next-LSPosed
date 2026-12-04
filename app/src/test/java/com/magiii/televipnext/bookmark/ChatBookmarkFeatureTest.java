@@ -35,7 +35,26 @@ public class ChatBookmarkFeatureTest {
         assertFalse(com.magiii.televipnext.Configs.ConfigPreferences.getBoolean(
                 com.magiii.televipnext.language.Keys.ChatBookmarks));
     }
-    @Test public void englishAndKoreanLabels() {
+    static class RawMessage { @SuppressWarnings("unused") int a; }
+    static class Wrapper { @SuppressWarnings("unused") RawMessage k; }
+    static class Cell {
+        @SuppressWarnings("unused") private Wrapper t(){ return null; }
+        @SuppressWarnings("unused") private int other(){ return 0; }
+    }
+    @Test public void mappedNekogramGetterMustMatchReturnType() {
+        java.lang.reflect.Method getter=ChatBookmarkFeature.findNoArgObjectMethod(Cell.class,"t",Wrapper.class);
+        assertTrue(getter!=null);
+        assertEquals("t", getter.getName());
+        assertTrue(ChatBookmarkFeature.findNoArgObjectMethod(Cell.class,"other",Wrapper.class)==null);
+        assertTrue(ChatBookmarkFeature.findNoArgObjectMethod(Cell.class,"t",RawMessage.class)==null);
+    }
+    @Test public void obfuscatedRawMessageCanBeIdentifiedByType() throws Exception {
+        java.lang.reflect.Field owner=Wrapper.class.getDeclaredField("k");
+        assertTrue(ChatBookmarkFeature.isExpectedRawMessageField(owner,RawMessage.class));
+        java.lang.reflect.Field id=RawMessage.class.getDeclaredField("a");
+        assertEquals(int.class,id.getType());
+    }
+        @Test public void englishAndKoreanLabels() {
         assertEquals("Set bookmark", ChatBookmarkFeature.labelForLanguage("en", "Set bookmark", "책갈피 지정"));
         assertEquals("책갈피 지정", ChatBookmarkFeature.labelForLanguage("ko", "Set bookmark", "책갈피 지정"));
         assertEquals("책갈피 지정", ChatBookmarkFeature.labelForLanguage("ko-KR", "Set bookmark", "책갈피 지정"));

@@ -21,6 +21,10 @@ After enabling Chat Bookmarks and restarting Nekogram, open a conversation:
 
 Common bookmark controls follow the TeleVip Next language selection in all 42 locales; some secondary confirmation/error messages still fall back to English (Korean is translated). Bookmarks are per account/chat/topic and remain local to each client's `nekobookmark_local_v2` preferences. Because the original module and this integration use the same per-client SharedPreferences file (`nekobookmark_local_v2`) and key scheme, existing checkpoints should remain accessible in the same client installation; confirm this on-device before relying on them.
 
+## Message selection on obfuscated Nekogram releases
+
+The bookmark uses the existing TeleVip Next `AutoMappingResolver` to resolve each chat cell's `getMessageObject` method and the message owner's `id` field after startup. This avoids relying on obsolete un-obfuscated names or guessed R8 aliases. On Nekogram 13.4.1 the validated DEX chain is `ChatMessageCell p72.t() -> MessageObject w77.k -> TLRPC$Message ojb.a` (integer message ID); these actual aliases are discovered from the host mapping rather than hard-coded in Java. Grouping remains optional when the auto-mapper has not resolved a `grouped_id` field, so failure to resolve an album boundary cannot prevent regular message selection. The LSPosed module log reports picker registration, tap delivery, mapping readiness, and selection success/failure without logging personal chat contents or identifiers.
+
 ## Scope and limitations
 
 - Currently enabled only on `tw.nekomimi.nekogram`. Forkgram was removed from the bookmark feature because full operation had not been confirmed. TeleVip Next retains independent support for Forkgram in its other features.

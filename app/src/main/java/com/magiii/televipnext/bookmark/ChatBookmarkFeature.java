@@ -25,6 +25,9 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import com.magiii.televipnext.Class.ClassLoad;
+import com.magiii.televipnext.Class.ClassNames;
+import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.Configs.ConfigPreferences;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.utils.Utils;
@@ -398,19 +401,50 @@ public final class ChatBookmarkFeature {
             " dirty="+decorDirty.getName());
         return true;
     }
+    /** Resolve a zero-arg object-returning method, validating the return type.
+     *  The method name can be R8-renamed; the signature remains reliable.
+     */
+    static Method findNoArgObjectMethod(Class<?> type, String name, Class<?> expectedReturn){
+        if(type==null || name==null || name.isEmpty())return null;
+        for(Class<?> c=type;c!=null;c=c.getSuperclass()){
+            try{
+                Method m=c.getDeclaredMethod(name);
+                if(m.getParameterTypes().length!=0 || m.getReturnType().isPrimitive())continue;
+                if(expectedReturn!=null && !expectedReturn.isAssignableFrom(m.getReturnType()))continue;
+                m.setAccessible(true);
+                return m;
+            }catch(Throwable ignored){}
+        }
+        return null;
+    }
     private static Method findStableCellGetter(Class<?> type){
         Method known=CELL_GETTERS.get(type);
         if(known!=null)return known;
-        if(NO_CELL_GETTER.contains(type))return null;
-        for(Class<?> c=type;c!=null && View.class.isAssignableFrom(c);c=c.getSuperclass()){
-            try{
-                Method m=c.getDeclaredMethod("getMessageObject");
-                if(m.getParameterTypes().length==0 && !m.getReturnType().isPrimitive()){
-                    m.setAccessible(true);CELL_GETTERS.put(type,m);return m;
+        // Keep the standalone module's stable-method fast path.
+        Method m=findNoArgObjectMethod(type,"getMessageObject",null);
+        if(m!=null){CELL_GETTERS.put(type,m);return m;}
+        // TeleVip Next has already resolved the current client's obfuscated DEX
+        // symbols by the time the chat opens. Reuse the existing mapping, not
+        // obsolete fixed aliases from older Nekogram versions.
+        try{
+            ClassLoader cl=Utils.classLoader;
+            if(cl!=null){
+                Class<?> mappedCell=ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL,cl,false);
+                Class<?> mappedMessage=ClassLoad.getClass(ClassNames.MESSAGE_OBJECT,cl,false);
+                String mappedMethod=Obfuscate.getMethodName("ChatMessageCell","getMessageObject");
+                if(mappedCell!=null && mappedMessage!=null && mappedCell.isAssignableFrom(type)){
+                    m=findNoArgObjectMethod(type,mappedMethod,mappedMessage);
+                    if(m!=null){
+                        CELL_GETTERS.put(type,m);
+                        trace(Log.INFO,"CELL_GETTER_RESOLVED source=TeleVipMapping validated=true");
+                        return m;
+                    }
                 }
-            }catch(Throwable ignored){}
-        }
-        NO_CELL_GETTER.add(type);return null;
+            }
+        }catch(Throwable t){trace(Log.WARN,"CELL_GETTER_MAPPING_FAILED " + t.getClass().getSimpleName());}
+        // Do not permanently negative-cache here: mapping may become available
+        // only after TeleVip startup and a later RecyclerView pre-draw.
+        return null;
     }
     private static Field findTypedField(Class<?> c,String name,Class<?> expected){
         for(Class<?> t=c;t!=null;t=t.getSuperclass()){
@@ -418,22 +452,43 @@ public final class ChatBookmarkFeature {
         }
         return null;
     }
+    /** Resolve the MessageObject -> TL Message -> ID chain through TeleVip's
+     *  version-specific class and field mapping. Grouping is optional: it must
+     *  not prevent a valid message ID from being selectable.
+     */
+    static boolean isExpectedRawMessageField(Field field, Class<?> mappedRaw){
+        if(field==null)return false;
+        Class<?> t=field.getType();
+        return mappedRaw!=null ? mappedRaw.isAssignableFrom(t)
+                : "org.telegram.tgnet.TLRPC$Message".equals(t.getName());
+    }
     private static synchronized boolean prepareRawMessage(Object wrapper){
         if(wrapper==null)return false;
         if(rawMessageField!=null && rawWrapperType!=null && rawWrapperType.isInstance(wrapper))return true;
         rawWrapperType=null;rawMessageField=null;rawIdField=null;rawRealIdField=null;rawGroupedField=null;
+        Class<?> rawType=null;
+        try { if(Utils.classLoader!=null) rawType=ClassLoad.getClass(ClassNames.MESSAGE,Utils.classLoader,false); }
+        catch(Throwable ignored){}
+        String ownerName=Obfuscate.getFieldName("MessageObject","messageOwner");
+        String idName=Obfuscate.getFieldName("TLRPC$Message","id");
+        String groupedName=Obfuscate.getFieldName("TLRPC$Message","grouped_id");
+        String realIdName=Obfuscate.getFieldName("TLRPC$Message","realId");
         for(Class<?> c=wrapper.getClass();c!=null;c=c.getSuperclass()){
             for(Field f:c.getDeclaredFields()){
-                if(!"org.telegram.tgnet.TLRPC$Message".equals(f.getType().getName()))continue;
+                if(java.lang.reflect.Modifier.isStatic(f.getModifiers()) || !isExpectedRawMessageField(f,rawType))continue;
+                // Reject ambiguous same-type fields unless their name agrees with
+                // the resolved owner-field mapping.
+                if(ownerName!=null && !ownerName.equals(f.getName())
+                        && findTypedField(wrapper.getClass(),ownerName,f.getType())!=null)continue;
                 try{
                     f.setAccessible(true);
-                    Field id=findTypedField(f.getType(),"id",int.class);
-                    Field group=findTypedField(f.getType(),"grouped_id",long.class);
-                    if(id==null || group==null)continue;
+                    Field id=findTypedField(f.getType(),idName,int.class);
+                    if(id==null)continue;
+                    Field group=findTypedField(f.getType(),groupedName,long.class);
                     rawMessageField=f;rawIdField=id;rawGroupedField=group;
-                    rawRealIdField=findTypedField(f.getType(),"realId",int.class);
+                    rawRealIdField=findTypedField(f.getType(),realIdName,int.class);
                     rawWrapperType=c;
-                    Log.i(TAG,"RAW_MESSAGE_FIELDS wrapper="+c.getName()+" tl="+f.getType().getName());
+                    trace(Log.INFO,"RAW_MESSAGE_FIELDS source=TeleVipMapping id=true grouped="+(group!=null));
                     return true;
                 }catch(Throwable ignored){}
             }
@@ -456,6 +511,7 @@ public final class ChatBookmarkFeature {
     private static long rawGroupOf(Object message){
         try{
             if(!prepareRawMessage(message))return 0;
+            if(rawGroupedField==null)return 0;
             Object raw=rawMessageField.get(message);
             return raw==null?0:((Number)rawGroupedField.get(raw)).longValue();
         }catch(Throwable ignored){return 0;}
@@ -505,8 +561,7 @@ public final class ChatBookmarkFeature {
             Object obj=messageObject(v);
             if(obj!=null && idOf(obj)>0){
                 mappingReady=true;
-                Log.i(TAG,"TARGET_MAPPING=live cell="+v.getClass().getName()+
-                    " msg="+obj.getClass().getName()+" raw="+(rawMessageField!=null));
+                trace(Log.INFO,"TARGET_MAPPING=live mapped=true raw="+(rawMessageField!=null));
                 return;
             }
             // Legacy R8 names without a stable getMessageObject method.
@@ -1001,6 +1056,7 @@ public final class ChatBookmarkFeature {
     private static void toast(Screen s,String t){Toast.makeText(s.context,t,Toast.LENGTH_SHORT).show();}
     private static void startChoosing(Screen s){
         if(!isEnabled() || s.chooser!=null)return;
+        trace(Log.INFO,"CHOOSER_REQUESTED enabled=true");
         // Only a 48dp toolbar; do not intercept or disable the chat beneath it.
         FrameLayout layer=new FrameLayout(s.context);
         layer.setClickable(true);
@@ -1022,13 +1078,13 @@ public final class ChatBookmarkFeature {
         if(!installTouchObserver(s)){
             s.chooser=null;
             toast(s,label("Message picker unavailable: check logs", "메시지 선택 터치 연결 실패 - 로그 확인"));
-            Log.e(TAG,"CHOOSER_SETUP_ABORTED; nonblocking UI kept");
+            trace(Log.ERROR,"CHOOSER_SETUP_ABORTED; nonblocking UI kept");
             return;
         }
         cancel.setOnClickListener(v->endChoosing(s));
         s.host.addView(layer,bp);
         layer.bringToFront();
-        Log.i(TAG,"CHOOSER_OPEN mode=passive-scroll");
+        trace(Log.INFO,"CHOOSER_OPEN mode=passive-scroll");
     }
     private static boolean isItemTouchListenerType(Class<?> t,Class<?> rv){
         if(!t.isInterface())return false;
@@ -1087,14 +1143,15 @@ public final class ChatBookmarkFeature {
             for(Method m:methods)if(m!=add){remove=m;break;}
             s.touchObserver=listener;s.touchObserverCollection=selected;s.removeTouchObserver=remove;
             s.pickStartTime=0;s.lastPickUpTime=-1;s.pickDragged=false;
-            Log.i(TAG,"CHOOSER_TOUCH_READY interface="+type.getName()+" add="+add.getName());
+            trace(Log.INFO,"CHOOSER_TOUCH_READY registered=true");
             return true;
-        }catch(Throwable t){Log.e(TAG,"CHOOSER_TOUCH_SETUP_FAILED",t);return false;}
+        }catch(Throwable t){traceFailure("CHOOSER_TOUCH_SETUP_FAILED",t);return false;}
     }
     private static boolean pickerTouchEvent(Screen s,MotionEvent event){
         if(!isEnabled() || s.chooser==null || event==null)return false;
         int action=event.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
+            trace(Log.INFO,"CHOOSER_TOUCH_DOWN received=true");
             s.pickStartX=event.getRawX();s.pickStartY=event.getRawY();
             s.pickStartTime=event.getEventTime();s.pickDragged=false;
             return false;
@@ -1108,17 +1165,24 @@ public final class ChatBookmarkFeature {
             if(dx*dx+dy*dy>slop*slop || event.getPointerCount()!=1)s.pickDragged=true;
             return false;
         }
-        if(action!=MotionEvent.ACTION_UP || s.pickStartTime==0 || s.pickDragged)return false;
+        if(action!=MotionEvent.ACTION_UP)return false;
+        trace(Log.INFO,"CHOOSER_TOUCH_UP received=true dragged="+s.pickDragged+" downKnown="+(s.pickStartTime!=0));
+        if(s.pickStartTime==0 || s.pickDragged)return false;
         if(event.getEventTime()-s.pickStartTime>650 || event.getEventTime()==s.lastPickUpTime)return false;
         float dx=event.getRawX()-s.pickStartX,dy=event.getRawY()-s.pickStartY;
         int slop=android.view.ViewConfiguration.get(s.context).getScaledTouchSlop();
         if(dx*dx+dy*dy>slop*slop)return false;
         int id=touchedId(s,event.getRawX(),event.getRawY());
+        if(id<=0 && !mappingReady){
+            discoverFromVisible(s.list);
+            id=touchedId(s,event.getRawX(),event.getRawY());
+        }
         s.pickStartTime=0;
-        if(id<=0){Log.i(TAG,"CHOOSER_TOUCH_NO_MESSAGE");return false;}
+        if(id<=0){trace(Log.WARN,"CHOOSER_TOUCH_NO_MESSAGE mappingReady="+mappingReady);return false;}
         s.lastPickUpTime=event.getEventTime();
-        Log.i(TAG,"CHOOSER_TAP_SELECTED valid=true");
-        s.list.post(()->{if(s.chooser!=null)confirm(s,id);});
+        trace(Log.INFO,"CHOOSER_TAP_SELECTED valid=true");
+        final int selectedId=id;
+        s.list.post(()->{if(s.chooser!=null)confirm(s,selectedId);});
         return true;
     }
     private static int touchedId(Screen s,float rawX,float rawY){
