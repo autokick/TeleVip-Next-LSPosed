@@ -70,6 +70,14 @@ public class ChatBookmarkFeatureTest {
         assertTrue(ChatBookmarkFeature.findTouchDispatchMethod(android.view.ViewGroup.class)==null);
         assertTrue(ChatBookmarkFeature.findTouchDispatchMethod(String.class)==null);
     }
+        @Test public void groupedAlbumWithoutBottomFlagsMustHaveMultipleVisibleTiles() {
+        assertFalse(ChatBookmarkFeature.shouldRenderGroupRow(0,false));
+        assertFalse(ChatBookmarkFeature.shouldRenderGroupRow(1,false));
+        assertTrue(ChatBookmarkFeature.shouldRenderGroupRow(2,false));
+        assertTrue(ChatBookmarkFeature.shouldRenderGroupRow(3,false));
+        assertTrue(ChatBookmarkFeature.shouldRenderGroupRow(1,true));
+        assertFalse(ChatBookmarkFeature.shouldRenderGroupRow(0,true));
+    }
         @Test public void englishAndKoreanLabels() {
         assertEquals("Set bookmark", ChatBookmarkFeature.labelForLanguage("en", "Set bookmark", "책갈피 지정"));
         assertEquals("책갈피 지정", ChatBookmarkFeature.labelForLanguage("ko", "Set bookmark", "책갈피 지정"));

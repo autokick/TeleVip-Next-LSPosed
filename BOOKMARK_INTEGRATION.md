@@ -27,6 +27,10 @@ For message-picker touch capture, the AndroidX RecyclerView item-touch listener 
 
 The bookmark uses the existing TeleVip Next `AutoMappingResolver` to resolve each chat cell's `getMessageObject` method and the message owner's `id` field after startup. This avoids relying on obsolete un-obfuscated names or guessed R8 aliases. On Nekogram 13.4.1 the validated DEX chain is `ChatMessageCell p72.t() -> MessageObject w77.k -> TLRPC$Message ojb.a` (integer message ID); these actual aliases are discovered from the host mapping rather than hard-coded in Java. Grouping remains optional when the auto-mapper has not resolved a `grouped_id` field, so failure to resolve an album boundary cannot prevent regular message selection. The LSPosed module log reports picker registration, tap delivery, mapping readiness, and selection success/failure without logging personal chat contents or identifiers.
 
+## Grouped media checkpoint boundary (regression prevention)
+
+After the message-object `id` was made optional with respect to grouped media in an earlier integration fix, the plain-message fallback could draw a checkpoint inside an album when `grouped_id` had not been mapped. The shared TeleVip Next auto-mapper now resolves `TLRPC$Message.grouped_id` from the Telegram TL protocol's `flags & 0x20000` conditional and the immediately following 64-bit field assignment; **R8 aliases are never hard-coded**. The mapping cache schema is incremented so existing Nekogram clients rebuild the mapping on next app launch. The bookmarked chat/topic data is preserved. Until group metadata is available, the divider is deliberately hidden rather than positioned inside a media album. If the album bottom position is unknown and only one member is visible, the divider is deferred until additional members appear. On-screen native bottom-position flags are preferred when available.
+
 ## Scope and limitations
 
 - Currently enabled only on `tw.nekomimi.nekogram`. Forkgram was removed from the bookmark feature because full operation had not been confirmed. TeleVip Next retains independent support for Forkgram in its other features.

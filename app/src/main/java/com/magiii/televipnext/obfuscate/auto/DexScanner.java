@@ -696,6 +696,54 @@ public class DexScanner {
         return null;
     }
 
+    /**
+     * Identify a unique long instance field written shortly after a TL flags constant.
+     * Telegram's TL_message readParams guards grouped_id with flags & 0x20000.
+     * Matching the protocol flag and a subsequent iput-wide avoids relying on
+     * any minified class, method or field spelling. Ambiguous candidates fail closed.
+     */
+    public String findUniqueLongFieldWrittenAfterFlag(MethodInfo method, String fieldOwner,
+                                                       int flag, int maxCodeUnits) {
+        if (method == null || fieldOwner == null || maxCodeUnits < 2) return null;
+        DexPart part = method.dex;
+        int size = validInsnsSize(part, method.codeOff);
+        if (size == 0) return null;
+        int base = method.codeOff + 16;
+        Set<String> candidates = new HashSet<>();
+        for (int k = 0; k < size; ) {
+            int unit = part.buf.getShort(base + k * 2) & 0xffff;
+            int op = unit & 0xff;
+            int width = insnWidth(part.buf, base, k, size);
+            boolean matches = false;
+            if (op == 0x13 && k + 1 < size) {
+                matches = (short) part.buf.getShort(base + (k + 1) * 2) == flag;
+            } else if (op == 0x14 && k + 2 < size) {
+                matches = part.buf.getInt(base + (k + 1) * 2) == flag;
+            } else if (op == 0x15 && k + 1 < size) {
+                matches = ((part.buf.getShort(base + (k + 1) * 2) & 0xffff) << 16) == flag;
+            }
+            if (matches) {
+                for (int j = k + width; j < size && j <= k + maxCodeUnits; ) {
+                    int op2 = part.buf.getShort(base + j * 2) & 0xff;
+                    if (op2 == 0x5a && j + 1 < size) { // iput-wide
+                        int fidx = part.buf.getShort(base + (j + 1) * 2) & 0xffff;
+                        if (fidx < part.fieldSz) {
+                            int own = part.buf.getShort(part.fieldOff + fidx * 8) & 0xffff;
+                            int typ = part.buf.getShort(part.fieldOff + fidx * 8 + 2) & 0xffff;
+                            int name = part.buf.getInt(part.fieldOff + fidx * 8 + 4);
+                            if (fieldOwner.equals(part.getType(own)) && "J".equals(part.getType(typ))) {
+                                candidates.add(part.getString(name));
+                            }
+                        }
+                    }
+                    j += insnWidth(part.buf, base, j, size);
+                }
+            }
+            k += width;
+        }
+        return candidates.size() == 1 ? candidates.iterator().next() : null;
+    }
+
     public List<FieldInfo> getWrittenFieldsInMethod(String classDesc, String methodName, String[] paramDescs, String targetClassDesc) {
         List<FieldInfo> out = new ArrayList<>();
         for (MethodInfo m : getMethods(classDesc)) {

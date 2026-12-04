@@ -99,6 +99,7 @@ public final class ChatBookmarkFeature {
     private static Class<?> rawWrapperType;
     private static Field rawMessageField, rawIdField, rawRealIdField, rawGroupedField;
     private static volatile boolean mappingReady, mappingWarned, discoveryFailed;
+    private static volatile boolean albumMetadataWarned;
     private static Method getterA, getterB, getId, getGroupId, getGroupPosition, jump;
     private static Field listField, dialogField, topicField, accountField, albumField, positionFlagsField, messagesField;
     private static final Paint P = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -464,7 +465,19 @@ public final class ChatBookmarkFeature {
     }
     private static synchronized boolean prepareRawMessage(Object wrapper){
         if(wrapper==null)return false;
-        if(rawMessageField!=null && rawWrapperType!=null && rawWrapperType.isInstance(wrapper))return true;
+        if(rawMessageField!=null && rawWrapperType!=null && rawWrapperType.isInstance(wrapper)) {
+            // Shared auto-mapping is loaded after the package hook. If the first
+            // visible cell arrived before the new grouped_id mapping, rebind it.
+            if(rawGroupedField==null) {
+                String groupName=Obfuscate.getFieldName("TLRPC$Message","grouped_id");
+                Field candidate=findTypedField(rawMessageField.getType(),groupName,long.class);
+                if(candidate!=null) {
+                    rawGroupedField=candidate;
+                    trace(Log.INFO,"RAW_GROUP_FIELD_RESOLVED source=TeleVipMapping late=true");
+                }
+            }
+            return true;
+        }
         rawWrapperType=null;rawMessageField=null;rawIdField=null;rawRealIdField=null;rawGroupedField=null;
         Class<?> rawType=null;
         try { if(Utils.classLoader!=null) rawType=ClassLoad.getClass(ClassNames.MESSAGE,Utils.classLoader,false); }
@@ -625,8 +638,19 @@ public final class ChatBookmarkFeature {
         }catch(Throwable ignored){return -1;}
     }
     private static float actualBottom(View v){return v.getBottom()+v.getTranslationY();}
+    private static boolean reliableGroupMapping() {
+        // A valid ordinary message ID cannot prove that a tile is not part of
+        // an album. Defer rendering until the group getter or TL grouped_id
+        // field has been resolved, including during initial mapping startup.
+        return getGroupId!=null || (rawMessageField!=null && rawGroupedField!=null);
+    }
+    static boolean shouldRenderGroupRow(int visibleMemberCount, boolean positionFlagsKnown) {
+        // With no native bottom-row flags, one visible tile is not enough proof
+        // that the album's true bottom row is on screen.
+        return visibleMemberCount>0 && (positionFlagsKnown || visibleMemberCount>1);
+    }
     private static void recoverGroup(Screen s){
-        if(s.mark<=0||s.groupResolved)return;
+        if(s.mark<=0||s.groupResolved || !reliableGroupMapping())return;
         for(int i=0;i<s.list.getChildCount();i++){
             View v=s.list.getChildAt(i);
             if(messageId(v)==s.mark){
@@ -671,6 +695,15 @@ public final class ChatBookmarkFeature {
     private static Boundary findBoundary(Screen s){
         Boundary b=new Boundary();
         if(s.mark<=0)return b;
+        // A selected message's ID is not sufficient to place a divider after
+        // an album. Wait for grouped_id mapping rather than drawing above media.
+        if(!reliableGroupMapping()) {
+            if(!albumMetadataWarned) {
+                albumMetadataWarned=true;
+                trace(Log.WARN,"ALBUM_BOUNDARY_DEFERRED grouped_id unresolved");
+            }
+            return b;
+        }
         recoverGroup(s);
         long group=s.markedGroup;
         if(group!=0){
@@ -690,6 +723,7 @@ public final class ChatBookmarkFeature {
                 b.grouped=true;
                 b.memberCount=seen.size();
                 if(anyFlags && bottomFlagged.isEmpty())return b; // Bottom of album has not loaded.
+                if(!shouldRenderGroupRow(seen.size(),anyFlags))return b;
                 List<View> candidates=bottomFlagged.isEmpty()?seen:bottomFlagged;
                 float max=Float.NEGATIVE_INFINITY;
                 for(View v:candidates)max=Math.max(max,actualBottom(v));
@@ -703,6 +737,9 @@ public final class ChatBookmarkFeature {
                 if(b.drawAt!=null)b.messageId=messageId(b.drawAt);
                 return b;
             }
+            // A known album must not fall back to a single selected cell
+            // when its members are not currently present in the viewport.
+            return b;
         }
         int id=anchorOf(s);
         if(id>0){
@@ -744,8 +781,8 @@ public final class ChatBookmarkFeature {
                 rec.injected=false;
             }
         }
-        boolean target=sc.bottomRow.contains(v) && sc.mark>0;
-        if(!target && sc.mark>0 && sc.markedGroup!=0 && groupId(v)==sc.markedGroup){
+        boolean target=reliableGroupMapping() && sc.bottomRow.contains(v) && sc.mark>0;
+        if(!target && reliableGroupMapping() && sc.mark>0 && sc.markedGroup!=0 && groupId(v)==sc.markedGroup){
             int flags=positionFlags(v);
             if(flags>=0 && (flags&POSITION_BOTTOM)!=0)target=true;
         }
@@ -755,7 +792,7 @@ public final class ChatBookmarkFeature {
         if(target && !offsetReported){offsetReported=true;Log.i(TAG,"DECOR_INSET_APPLIED bottom=39dp");}
     }
     private static void drawInMargin(Canvas canvas,Screen s){
-        if(!isEnabled())return;
+        if(!isEnabled() || !reliableGroupMapping())return;
         View anchor=s.drawAt;
         if(anchor==null || anchor.getParent()!=s.list || !s.bottomRow.contains(anchor))return;
         float low=Float.NEGATIVE_INFINITY;

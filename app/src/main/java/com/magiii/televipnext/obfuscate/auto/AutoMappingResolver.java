@@ -16,11 +16,15 @@ import java.util.Map;
 
 public class AutoMappingResolver {
 
-    private static final String PREFS_NAME = "TeleVip_AutoMap";
+    // Keep the side-by-side experimental module's mapping cache separate from
+    // the stable TeleVip module (schema 107). Bookmark data remains shared with
+    // the Nekogram client through nekobookmark_local_v2, not this mapper cache.
+    private static final String PREFS_NAME = com.magiii.televipnext.BuildConfig.APPLICATION_ID.endsWith(".bookmarktest")
+            ? "TeleVip_AutoMap_BookmarkTest" : "TeleVip_AutoMap";
     private static final String KEY_VERSION_CODE = "versionCode";
     private static final String KEY_SCHEMA_VER = "schemaVersion";
     private static final String KEY_MAPPING_JSON = "mappingJson";
-    private static final int SCHEMA_VERSION = 107;
+    private static final int SCHEMA_VERSION = 108; // grouped_id semantics in TL readParams
 
     private final Map<String, String> classMap = new HashMap<>();
     private final Map<String, String> fieldMap = new HashMap<>();

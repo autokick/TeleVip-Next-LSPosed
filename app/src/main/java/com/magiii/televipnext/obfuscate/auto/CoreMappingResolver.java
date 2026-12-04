@@ -865,6 +865,9 @@ final class CoreMappingResolver {
         }
         String tlEncChatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_ENCRYPTED_CHAT);
         String tlMessageDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE);
+        // TL's flags & 0x20000 marks grouped media. Resolve its long field into
+        // the shared runtime mapping so all features can reuse the result.
+        TgnetMappingResolver.resolveMessageGroupedId(ctx, scanner, tlMessageDesc);
 
         if (baseControllerDesc != null) {
             userConfigDesc = MappingContext.findClassByStringsWithFallback(scanner, "Lorg/telegram/messenger/", baseControllerDesc, "userconfing");

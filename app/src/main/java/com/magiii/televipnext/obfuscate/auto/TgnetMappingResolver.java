@@ -74,6 +74,33 @@ final class TgnetMappingResolver {
         return result[0];
     }
 
+    /** Resolve the album's grouped_id from TL protocol semantics, including R8 builds.
+     *  Multiple contradicting candidates are rejected instead of choosing an alias.
+     */
+    static void resolveMessageGroupedId(MappingContext ctx, DexScanner scanner, String messageDesc) {
+        if (messageDesc == null || scanner.getFields(messageDesc).isEmpty()) return;
+        for (DexScanner.FieldInfo field : scanner.getFields(messageDesc)) {
+            if (!field.isStatic && "J".equals(field.typeDesc) && "grouped_id".equals(field.name)) {
+                ctx.addField("TLRPC$Message", "grouped_id", field.name);
+                return;
+            }
+        }
+        final java.util.Set<String> candidates = new java.util.HashSet<>();
+        scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            if (messageDesc.equals(desc) || !scanner.isSubclassOf(desc, messageDesc)) return false;
+            for (DexScanner.MethodInfo m : methods) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 2
+                        || !"Z".equals(m.paramDescs[1]) || !m.containsConstInt(0x20000)) continue;
+                String field = scanner.findUniqueLongFieldWrittenAfterFlag(m, messageDesc, 0x20000, 32);
+                if (field != null) candidates.add(field);
+            }
+            return false;
+        });
+        if (candidates.size() == 1) {
+            ctx.addField("TLRPC$Message", "grouped_id", candidates.iterator().next());
+        }
+    }
+
     static void resolveObfuscatedTgnetBase(MappingContext ctx, DexScanner scanner, String msgObjDesc, String chatActDesc) {
         String tlObjectDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);
         String rawMsgDesc = DexScanner.javaToDesc(ClassNames.MESSAGE);
