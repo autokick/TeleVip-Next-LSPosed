@@ -1,6 +1,10 @@
 package com.magiii.televipnext.bookmark;
 
 import android.content.Context;
+import com.magiii.televipnext.Class.ClassLoad;
+import com.magiii.televipnext.Class.ClassNames;
+import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.utils.Utils;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.Log;
@@ -13,9 +17,7 @@ import java.util.Enumeration;
 import java.util.List;
 import java.util.Set;
 
-/** Verified against Nekogram 13.4.1. No other client is enabled by this adapter.
- * Uses the same class, list, dialog and jump discovery as the prior working build.
- */
+/** Resolves Nekogram's chat view and message navigation APIs. */
 public final class NekogramBookmarkAdapter implements BookmarkClientAdapter {
     public static final String PACKAGE = "tw.nekomimi.nekogram";
     private static final String TAG = "TeleVipBookmark";
@@ -24,24 +26,35 @@ public final class NekogramBookmarkAdapter implements BookmarkClientAdapter {
     @Override public String packageName() { return PACKAGE; }
     @Override public BookmarkClientBinding bind(Class<?> chat,Class<?> recycler) throws Exception {
         return new BookmarkClientBinding(chat,
-                findChatListField(chat,recycler),findCreateViewMethod(chat),
-                findLongField(chat,"G6","e7"),findLongField(chat,"P4","l5"),
-                findAccountField(chat),findJumpMethod(chat));
-    }
-    private static long num(Object o,Field f) {
-        try {return f==null ? 0 : ((Number)f.get(o)).longValue();}
-        catch(Throwable ignored) {return 0;}
+                findChatListField(chat,recycler),findCreateViewMethod(chat),findJumpMethod(chat));
     }
     @Override public long dialogId(Object chat,BookmarkClientBinding binding) {
-        long value=num(chat,binding.dialogField);
-        return value!=0 ? value : dialogFromArguments(chat);
+        return dialogFromArguments(chat);
     }
     @Override public long topicId(Object chat,BookmarkClientBinding binding) {
-        long value=num(chat,binding.topicField);
-        return value!=0 ? value : topicFromArguments(chat);
+        return topicFromArguments(chat);
     }
     @Override public long accountId(Object chat,BookmarkClientBinding binding) {
-        return num(chat,binding.accountField);
+        try {
+            Class<?> config=ClassLoad.getClass(ClassNames.USER_CONFIG,Utils.classLoader,false);
+            if(config==null)return -1;
+            String name=Obfuscate.getFieldName("UserConfig","selectedAccount");
+            Field field=findSelectedAccountField(config,name);
+            return field==null ? -1 : field.getInt(null);
+        }catch(Throwable t){
+            trace(Log.WARN,"ACCOUNT_MAPPING_UNAVAILABLE "+t.getClass().getSimpleName());
+            return -1;
+        }
+    }
+    /** Accept only the mapped, static account selector. */
+    static Field findSelectedAccountField(Class<?> config,String name){
+        if(config==null || name==null || name.isEmpty())return null;
+        try {
+            Field f=config.getDeclaredField(name);
+            if(f.getType()!=int.class || !java.lang.reflect.Modifier.isStatic(f.getModifiers()))return null;
+            f.setAccessible(true);
+            return f;
+        }catch(Throwable ignored){return null;}
     }
     @Override public void jumpToMessage(Object chat,BookmarkClientBinding binding,int messageId) throws Exception {
         Method jump=binding.jumpMethod;
@@ -51,47 +64,47 @@ public final class NekogramBookmarkAdapter implements BookmarkClientAdapter {
         else jump.invoke(chat,messageId,0,0,0,false,true);
     }
 
-    private static Field fieldIf(Class<?> c,String name,Class<?> type){
-        try{Field f=c.getDeclaredField(name);if(f.getType()!=type)return null;f.setAccessible(true);return f;}
-        catch(Throwable ignored){return null;}
-    }
-    private static Field findLongField(Class<?> c,String... names){
-        for(String n:names){Field f=fieldIf(c,n,long.class);if(f!=null)return f;}
-        Log.w(TAG,"LONG_FIELD_UNRESOLVED "+java.util.Arrays.toString(names));return null;
-    }
-    private static Field findAccountField(Class<?> c){
-        for(Class<?> x=c;x!=null;x=x.getSuperclass()){
-            Field f=fieldIf(x,"currentAccount",int.class);
-            if(f!=null)return f;
-            f=fieldIf(x,"n",int.class);
-            if(f!=null)return f;
+    /** A chat-owned list holds a reference to its enclosing chat instance. */
+    static boolean isChatOwnedListType(Class<?> listType,Class<?> chatType){
+        if(listType==null || chatType==null)return false;
+        for(Field f:listType.getDeclaredFields()){
+            if(!java.lang.reflect.Modifier.isStatic(f.getModifiers())
+                    && chatType.isAssignableFrom(f.getType()))return true;
         }
-        return null;
+        return false;
     }
-    private static Field findChatListField(Class<?> chat,Class<?> recycler){
-        Field candidate=null;
+    static Field findChatListField(Class<?> chat,Class<?> recycler){
+        Field only=null,owned=null;
+        int candidates=0,ownedCount=0;
         for(Field f:chat.getDeclaredFields()){
-            if(!recycler.isAssignableFrom(f.getType()))continue;
-            f.setAccessible(true);
-            if("r1".equals(f.getName()) || "h1".equals(f.getName()))return f;
-            if(candidate==null)candidate=f;
-        }
-        return candidate;
-    }
-    private static Method findCreateViewMethod(Class<?> chat){
-        Method fallback=null;
-        for(Method m:chat.getDeclaredMethods()){
-            Class<?>[] args=m.getParameterTypes();
-            if(args.length==1 && args[0]==Context.class && View.class.isAssignableFrom(m.getReturnType())){
-                m.setAccessible(true);
-                if("createView".equals(m.getName()))return m;
-                if("t0".equals(m.getName()) || "v0".equals(m.getName()))fallback=m;
-                else if(fallback==null)fallback=m;
+            if(java.lang.reflect.Modifier.isStatic(f.getModifiers())
+                    || !recycler.isAssignableFrom(f.getType()))continue;
+            candidates++;
+            only=f;
+            if(isChatOwnedListType(f.getType(),chat)){
+                owned=f;
+                ownedCount++;
             }
         }
-        return fallback;
+        Field selected=ownedCount==1 ? owned : candidates==1 ? only : null;
+        if(selected!=null)selected.setAccessible(true);
+        return selected;
     }
-    /** Pure signature predicate; the same two host signatures are still supported. */
+    /** Resolve the chat view factory by signature, rejecting ambiguous matches. */
+    static Method findCreateViewMethod(Class<?> chat){
+        Method result=null;
+        for(Method m:chat.getDeclaredMethods()){
+            Class<?>[] args=m.getParameterTypes();
+            if(java.lang.reflect.Modifier.isStatic(m.getModifiers())
+                    || args.length!=1 || args[0]!=Context.class
+                    || !View.class.isAssignableFrom(m.getReturnType()))continue;
+            if(result!=null)return null;
+            result=m;
+        }
+        if(result!=null)result.setAccessible(true);
+        return result;
+    }
+    /** Both supported scroll signatures use the message ID as argument zero. */
     static boolean isJumpSignatureSupported(Method method) {
         if(method==null || method.getReturnType()!=void.class)return false;
         Class<?>[] a=method.getParameterTypes();
@@ -107,8 +120,7 @@ public final class NekogramBookmarkAdapter implements BookmarkClientAdapter {
         Log.w(TAG,"JUMP_METHOD_UNRESOLVED");return null;
     }
     private static boolean isRealChatClass(Class<?> c,Class<?> recycler){
-        // A profile fragment also contains RecyclerView + createView. Those two
-        // properties alone are NOT enough to identify a ChatActivity.
+        // Guard against other fragments with a RecyclerView and a view factory.
         if(c==null || findCreateViewMethod(c)==null || findChatListField(c,recycler)==null)return false;
         int longFields=0,lists=0,fullFields=0;
         for(Field f:c.getDeclaredFields()){
@@ -119,7 +131,7 @@ public final class NekogramBookmarkAdapter implements BookmarkClientAdapter {
         return fullFields>=140 && longFields>=3 && lists>=3;
     }
     @Override public Class<?> findChatClass(ClassLoader cl,Class<?> recycler){
-        // First validate known aliases, then search with a STRICT structural signature.
+        // Check the public class name before inspecting loaded DEX classes.
         for(String name:new String[]{"org.telegram.ui.ChatActivity"}){
             try{
                 Class<?> c=Class.forName(name,false,cl);
@@ -164,9 +176,7 @@ public final class NekogramBookmarkAdapter implements BookmarkClientAdapter {
             " ms="+(SystemClock.uptimeMillis()-began));
         return null;
     }
-    /** Accept both Bundle.putInt and Bundle.putLong keys. Telegram's obfuscated
-     *  ChatActivity arguments are not guaranteed to store every ID as a Long.
-     */
+    /** Fragment arguments may contain either 32-bit or 64-bit identifiers. */
     static long numericId(Object raw) {
         return raw instanceof Long || raw instanceof Integer
                 ? ((Number) raw).longValue() : 0L;
@@ -182,10 +192,7 @@ public final class NekogramBookmarkAdapter implements BookmarkClientAdapter {
                 || bundleId(args,"dialog_id") != 0;
     }
 
-    /** Look up an argument Bundle by type, not by obfuscated field name.
-     *  In Nekogram 13.4.1 org.telegram.ui.ChatActivity extends md0,
-     *  which owns Bundle field M; getArguments() is not guaranteed to survive R8.
-     */
+    /** Find the fragment's argument Bundle across its class hierarchy. */
     static Field findArgumentsField(Class<?> chatType) {
         for (Class<?> c=chatType; c!=null; c=c.getSuperclass()) {
             for (Field f:c.getDeclaredFields()) {
@@ -205,8 +212,7 @@ public final class NekogramBookmarkAdapter implements BookmarkClientAdapter {
             Object value=getter.invoke(chat);
             if (value instanceof Bundle && hasDialogIdentity((Bundle)value)) return (Bundle)value;
         } catch (Throwable ignored) {}
-        // Nekogram R8 changes the method name, but its superclass Bundle field
-        // retains its JVM type. Use that field for the chat's actual arguments.
+        // R8 may remove getArguments(); the Bundle field retains its type.
         Field field=findArgumentsField(chat.getClass());
         if (field != null) {
             try {

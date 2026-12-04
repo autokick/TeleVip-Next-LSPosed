@@ -77,7 +77,6 @@ public final class ChatBookmarkFeature {
     }
     private static Field decorDirty;
     private static Field cachedDecorInsets;
-    private static final int POSITION_BOTTOM = 8;
     private static Set<View> emptyViews(){
         return Collections.newSetFromMap(new IdentityHashMap<View,Boolean>());
     }
@@ -88,7 +87,7 @@ public final class ChatBookmarkFeature {
         int memberCount;
         boolean grouped;
     }
-    private static Class<?> cellA, cellB, messageClass;
+    private static Class<?> messageClass;
     private static final Map<Class<?>,Method> CELL_GETTERS=Collections.synchronizedMap(new HashMap<>());
     private static final Set<Class<?>> NO_CELL_GETTER=Collections.synchronizedSet(new java.util.HashSet<>());
     /** Hook runtime ViewGroup dispatch implementations once per declaring method.
@@ -99,8 +98,7 @@ public final class ChatBookmarkFeature {
     private static Field rawMessageField, rawIdField, rawRealIdField, rawGroupedField;
     private static volatile boolean mappingReady, mappingWarned, discoveryFailed;
     private static volatile boolean albumMetadataWarned;
-    private static Method getterA, getterB, getId, getGroupId, getGroupPosition;
-    private static Field albumField, positionFlagsField, messagesField;
+    private static Field messagesField;
     private static BookmarkClientAdapter activeAdapter;
     private static BookmarkClientBinding activeBinding;
     private static final Paint P = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -126,10 +124,7 @@ public final class ChatBookmarkFeature {
         long markedGroup;
         boolean groupResolved;
         final Set<View> bottomRow=emptyViews();
-        // Album bottom-row identity must survive decoration-triggered relayouts.
-        // Bind both View and message ID so recycled cells cannot inherit a marker.
-        // Persist the stable album bottom row by message ID, not by an attached
-        // View's current coordinates; RecyclerView recycles views at viewport edges.
+        // Keep album insets attached to message IDs across view recycling.
         final Set<Integer> pinnedBottomMessageIds=new java.util.HashSet<>();
         int pinnedMark, pinnedWidth;
         long pinnedGroup;
@@ -159,8 +154,7 @@ public final class ChatBookmarkFeature {
      */
     public static void onSettingChanged() {
         boolean enabled = isEnabled();
-        // Hook registration is handled at package-ready, matching the working standalone
-        // module. Retain retry for a registration failure during initial package loading.
+        // Retry hook registration if the backend was unavailable at package load.
         if (enabled && !initialized) install(Utils.pkgName, Utils.classLoader);
         List<Screen> screens;
         synchronized (SCREENS) { screens = new ArrayList<>(SCREENS.values()); }
@@ -179,11 +173,8 @@ public final class ChatBookmarkFeature {
                 + " preferencesReady=" + ConfigPreferences.isInitialized());
     }
 
-    /** Register Nekogram's structural chat hooks at package-ready, matching the
-     *  working standalone LSPosed module. Preference checks are enforced in callbacks
-     *  after TeleVip Next has initialized its per-target SharedPreferences.
-     *  Keeping the hook registration separate from the settings initialization avoids
-     *  registering inside LaunchActivity.onCreate (too late/recursive on some builds).
+    /** Register host hooks before the first chat view is created.
+     *  Callbacks check the feature switch after preferences have initialized.
      */
     public static void install(String packageName, ClassLoader cl) {
         if(!supportsPackage(packageName) || cl==null)return;
@@ -198,9 +189,7 @@ public final class ChatBookmarkFeature {
             Class<?> recycler=Class.forName("androidx.recyclerview.widget.RecyclerView",false,cl);
             BookmarkClientAdapter adapter=BookmarkClientRegistry.find(packageName);
             if(adapter==null)return;
-            // Preserve the last verified Nekogram initialization ordering:
-            // locate the chat class first, run TeleVip's message mapper, then
-            // resolve client-specific chat fields and jump signatures.
+            // Chat discovery precedes shared mapping and host symbol binding.
             Class<?> chat=adapter.findChatClass(cl,recycler);
             if(chat==null)throw new ClassNotFoundException("Chat fragment not found by stable view methods");
             boolean mapped=resolveMessageMapping(cl);
@@ -216,11 +205,8 @@ public final class ChatBookmarkFeature {
                 }
             });
             trace(Log.INFO,"SCREEN_HOOK="+create.getName()+" list="+binding.listField.getName()+
-                " dialog="+(binding.dialogField==null?"?":binding.dialogField.getName())+
-                " topic="+(binding.topicField==null?"?":binding.topicField.getName())+
                 " mapped="+mapped);
-            // The RecyclerView cache getter is obfuscated separately on each update.
-            // Discover by Java method signature rather than Z/b0 or its params class.
+            // Match the RecyclerView decoration method by its Java signature.
             Method measureDecor=findDecorMethod(recycler);
             if(measureDecor!=null){
                 XposedCompat.hookMethod(measureDecor, new BaseMethodHook() {
@@ -271,7 +257,7 @@ public final class ChatBookmarkFeature {
             trace(Log.INFO,"READY host=TeleVipNext hooks="+(measureDecor==null?2:3));
         }catch(Throwable t){traceFailure("INIT_FAILED",t);}
     }
-    /** Shared typed-field lookup is also needed for message/album mappings. */
+    /** Resolve a field only when its declared type agrees with the mapping. */
     private static Field fieldIf(Class<?> c,String name,Class<?> type){
         try{Field f=c.getDeclaredField(name);if(f.getType()!=type)return null;f.setAccessible(true);return f;}
         catch(Throwable ignored){return null;}
@@ -326,12 +312,10 @@ public final class ChatBookmarkFeature {
     private static Method findStableCellGetter(Class<?> type){
         Method known=CELL_GETTERS.get(type);
         if(known!=null)return known;
-        // Keep the standalone module's stable-method fast path.
+        // Use the public getter when R8 has retained its name.
         Method m=findNoArgObjectMethod(type,"getMessageObject",null);
         if(m!=null){CELL_GETTERS.put(type,m);return m;}
-        // TeleVip Next has already resolved the current client's obfuscated DEX
-        // symbols by the time the chat opens. Reuse the existing mapping, not
-        // obsolete fixed aliases from older Nekogram versions.
+        // Obfuscated clients use TeleVip's DEX-derived getter mapping.
         try{
             ClassLoader cl=Utils.classLoader;
             if(cl!=null){
@@ -358,10 +342,7 @@ public final class ChatBookmarkFeature {
         }
         return null;
     }
-    /** Resolve the MessageObject -> TL Message -> ID chain through TeleVip's
-     *  version-specific class and field mapping. Grouping is optional: it must
-     *  not prevent a valid message ID from being selectable.
-     */
+    /** Accept only fields that match the auto-mapped TL message type. */
     static boolean isExpectedRawMessageField(Field field, Class<?> mappedRaw){
         if(field==null)return false;
         Class<?> t=field.getType();
@@ -371,8 +352,7 @@ public final class ChatBookmarkFeature {
     private static synchronized boolean prepareRawMessage(Object wrapper){
         if(wrapper==null)return false;
         if(rawMessageField!=null && rawWrapperType!=null && rawWrapperType.isInstance(wrapper)) {
-            // Shared auto-mapping is loaded after the package hook. If the first
-            // visible cell arrived before the new grouped_id mapping, rebind it.
+            // A grouped_id mapping may become available after the first visible cell.
             if(rawGroupedField==null) {
                 String groupName=Obfuscate.getFieldName("TLRPC$Message","grouped_id");
                 Field candidate=findTypedField(rawMessageField.getType(),groupName,long.class);
@@ -416,10 +396,6 @@ public final class ChatBookmarkFeature {
     private static int idOf(Object message){
         if(message==null)return 0;
         try{
-            if(getId!=null && getId.getDeclaringClass().isInstance(message))
-                return ((Number)getId.invoke(message)).intValue();
-        }catch(Throwable ignored){}
-        try{
             if(!prepareRawMessage(message))return 0;
             Object raw=rawMessageField.get(message);if(raw==null)return 0;
             int real=rawRealIdField==null?0:((Number)rawRealIdField.get(raw)).intValue();
@@ -435,82 +411,28 @@ public final class ChatBookmarkFeature {
         }catch(Throwable ignored){return 0;}
     }
     private static boolean resolveMessageMapping(ClassLoader cl){
-        // Fast known mappings; each mapping is validated by type, not version alone.
-        String[][] choices={
-            {"13.2.2","l42","nh1","zw6","s","uw6","rw6"},
-            {"13.1.1","k12","je1","nk6","p","ik6","fk6"},
-            {"13.0.3","j12","je1","gk6","o","bk6","yj6"}
-        };
-        for(String[] a:choices){
-            try {
-                Class<?> primary=Class.forName(a[1],false,cl);
-                Class<?> auxiliary=Class.forName(a[2],false,cl);
-                Class<?> wrapper=Class.forName(a[3],false,cl);
-                Class<?> album=Class.forName(a[5],false,cl);
-                Class<?> position=Class.forName(a[6],false,cl);
-                if(!View.class.isAssignableFrom(primary) || !View.class.isAssignableFrom(auxiliary))continue;
-                Method first=primary.getDeclaredMethod(a[4]);
-                Method second=auxiliary.getDeclaredMethod(a[4]);
-                Method id=wrapper.getDeclaredMethod("e1");
-                Method grouped=wrapper.getDeclaredMethod("c1");
-                Method albumPosition=album.getDeclaredMethod("d",wrapper);
-                Field cellAlbum=primary.getDeclaredField("U");
-                Field flags=position.getDeclaredField("l");
-                if(first.getReturnType()!=wrapper || second.getReturnType()!=wrapper ||
-                   id.getReturnType()!=int.class || grouped.getReturnType()!=long.class ||
-                   albumPosition.getReturnType()!=position || cellAlbum.getType()!=album ||
-                   flags.getType()!=int.class)continue;
-                for(java.lang.reflect.AccessibleObject o:new java.lang.reflect.AccessibleObject[]{first,second,id,grouped,albumPosition,cellAlbum,flags})o.setAccessible(true);
-                cellA=primary;cellB=auxiliary;messageClass=wrapper;
-                getterA=first;getterB=second;getId=id;getGroupId=grouped;
-                albumField=cellAlbum;getGroupPosition=albumPosition;positionFlagsField=flags;
-                mappingReady=true;
-                Log.i(TAG,"TARGET_MAPPING="+a[0]+" cell="+primary.getName()+" msg="+wrapper.getName());
-                return true;
-            }catch(Throwable ignored){}
-        }
-        Log.w(TAG,"TARGET_MAPPING_UNRESOLVED; will inspect visible cells");
-        return false;
+        try {
+            Class<?> cell=ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL,cl,false);
+            Class<?> message=ClassLoad.getClass(ClassNames.MESSAGE_OBJECT,cl,false);
+            String method=Obfuscate.getMethodName("ChatMessageCell","getMessageObject");
+            return cell!=null && message!=null
+                    && findNoArgObjectMethod(cell,method,message)!=null;
+        }catch(Throwable ignored){return false;}
     }
     private static void discoverFromVisible(ViewGroup list){
         if(mappingReady || list==null)return;
         for(int i=0;i<list.getChildCount();i++){
-            View v=list.getChildAt(i);
-            Object obj=messageObject(v);
+            Object obj=messageObject(list.getChildAt(i));
             if(obj!=null && idOf(obj)>0){
                 mappingReady=true;
                 trace(Log.INFO,"TARGET_MAPPING=live mapped=true raw="+(rawMessageField!=null));
                 return;
-            }
-            // Legacy R8 names without a stable getMessageObject method.
-            for(Class<?> c=v.getClass();c!=null && c!=View.class && c!=ViewGroup.class;c=c.getSuperclass()){
-                for(Method m:c.getDeclaredMethods()){
-                    if(m.getParameterTypes().length!=0)continue;
-                    Class<?> wrapper=m.getReturnType();
-                    if(wrapper.isPrimitive() || wrapper==Object.class || wrapper==String.class)continue;
-                    try{
-                        Method id=wrapper.getDeclaredMethod("e1");
-                        Method grouped=wrapper.getDeclaredMethod("c1");
-                        if(id.getReturnType()!=int.class || grouped.getReturnType()!=long.class)continue;
-                        m.setAccessible(true);id.setAccessible(true);grouped.setAccessible(true);
-                        Object found=m.invoke(v);
-                        if(found==null || ((Number)id.invoke(found)).intValue()<=0)continue;
-                        cellA=c;getterA=m;messageClass=wrapper;getId=id;getGroupId=grouped;
-                        mappingReady=true;
-                        Log.i(TAG,"TARGET_MAPPING=legacy-live cell="+c.getName());
-                        return;
-                    }catch(Throwable ignored){}
-                }
             }
         }
         if(!mappingWarned){mappingWarned=true;Log.w(TAG,"VISIBLE_CELL_MAPPING_PENDING");}
     }
     private static Object messageObject(View v){
         if(v==null)return null;
-        try {
-            if(cellA!=null && cellA.isInstance(v))return getterA.invoke(v);
-            if(cellB!=null && cellB.isInstance(v))return getterB.invoke(v);
-        }catch(Throwable ignored){}
         try{
             Method getter=findStableCellGetter(v.getClass());
             if(getter==null)return null;
@@ -522,37 +444,16 @@ public final class ChatBookmarkFeature {
         }catch(Throwable ignored){}
         return null;
     }
-    private static long groupId(Object message){
-        try{
-            if(message!=null && getGroupId!=null && getGroupId.getDeclaringClass().isInstance(message))
-                return ((Number)getGroupId.invoke(message)).longValue();
-        }catch(Throwable ignored){}
-        return rawGroupOf(message);
-    }
+    private static long groupId(Object message){return rawGroupOf(message);}
     private static long groupId(View v){return groupId(messageObject(v));}
-    private static int positionFlags(View v){
-        if(cellA==null || albumField==null || getGroupPosition==null || positionFlagsField==null || !cellA.isInstance(v))return -1;
-        try {
-            Object album=albumField.get(v);
-            if(album==null)return -1;
-            Object message=messageObject(v);
-            if(message==null)return -1;
-            Object pos=getGroupPosition.invoke(album,message);
-            if(pos==null)return -1;
-            return ((Number)positionFlagsField.get(pos)).intValue();
-        }catch(Throwable ignored){return -1;}
-    }
     private static float actualBottom(View v){return v.getBottom()+v.getTranslationY();}
     private static boolean reliableGroupMapping() {
-        // A valid ordinary message ID cannot prove that a tile is not part of
-        // an album. Defer rendering until the group getter or TL grouped_id
-        // field has been resolved, including during initial mapping startup.
-        return getGroupId!=null || (rawMessageField!=null && rawGroupedField!=null);
+        // Do not place a divider until the TL grouped_id field is mapped.
+        return rawMessageField!=null && rawGroupedField!=null;
     }
-    static boolean shouldRenderGroupRow(int visibleMemberCount, boolean positionFlagsKnown) {
-        // With no native bottom-row flags, one visible tile is not enough proof
-        // that the album's true bottom row is on screen.
-        return visibleMemberCount>0 && (positionFlagsKnown || visibleMemberCount>1);
+    static boolean shouldRenderGroupRow(int visibleMemberCount) {
+        // One visible tile cannot establish the album's bottom row.
+        return visibleMemberCount>1;
     }
     private static void recoverGroup(Screen s){
         if(s.mark<=0||s.groupResolved || !reliableGroupMapping())return;
@@ -600,8 +501,7 @@ public final class ChatBookmarkFeature {
     private static Boundary findBoundary(Screen s){
         Boundary b=new Boundary();
         if(s.mark<=0)return b;
-        // A selected message's ID is not sufficient to place a divider after
-        // an album. Wait for grouped_id mapping rather than drawing above media.
+        // An unresolved group ID cannot establish the album boundary.
         if(!reliableGroupMapping()) {
             if(!albumMetadataWarned) {
                 albumMetadataWarned=true;
@@ -613,23 +513,15 @@ public final class ChatBookmarkFeature {
         long group=s.markedGroup;
         if(group!=0){
             List<View> seen=new ArrayList<>();
-            List<View> bottomFlagged=new ArrayList<>();
-            boolean anyFlags=false;
             for(int i=0;i<s.list.getChildCount();i++){
-                View ch=s.list.getChildAt(i);
-                if(messageId(ch)>0 && groupId(ch)==group){
-                    seen.add(ch);
-                    int flags=positionFlags(ch);
-                    if(flags>=0)anyFlags=true;
-                    if((flags&POSITION_BOTTOM)!=0 && flags>=0)bottomFlagged.add(ch);
-                }
+                View cell=s.list.getChildAt(i);
+                if(messageId(cell)>0 && groupId(cell)==group)seen.add(cell);
             }
             if(!seen.isEmpty()){
                 b.grouped=true;
                 b.memberCount=seen.size();
-                if(anyFlags && bottomFlagged.isEmpty())return b; // Bottom of album has not loaded.
-                if(!shouldRenderGroupRow(seen.size(),anyFlags))return b;
-                List<View> candidates=bottomFlagged.isEmpty()?seen:bottomFlagged;
+                if(!shouldRenderGroupRow(seen.size()))return b;
+                List<View> candidates=seen;
                 float max=Float.NEGATIVE_INFINITY;
                 for(View v:candidates)max=Math.max(max,actualBottom(v));
                 int tolerance=dp(s.context,8);
@@ -642,8 +534,7 @@ public final class ChatBookmarkFeature {
                 if(b.drawAt!=null)b.messageId=messageId(b.drawAt);
                 return b;
             }
-            // A known album must not fall back to a single selected cell
-            // when its members are not currently present in the viewport.
+            // Wait until the saved album re-enters the viewport.
             return b;
         }
         int id=anchorOf(s);
@@ -694,10 +585,6 @@ public final class ChatBookmarkFeature {
                 target=sc.pinnedBottomMessageIds.contains(id) && groupId(v)==sc.markedGroup;
             }else{
                 target=sc.bottomRow.contains(v);
-                if(!target && sc.markedGroup!=0 && groupId(v)==sc.markedGroup){
-                    int flags=positionFlags(v);
-                    if(flags>=0 && (flags&POSITION_BOTTOM)!=0)target=true;
-                }
             }
         }
         int value=rec.nativeBottom+(target?gap:0);
@@ -776,7 +663,7 @@ public final class ChatBookmarkFeature {
                 }
                 if(selected!=null)return selected;
             }
-            // Fallback based on field type, never an obsolete obfuscated E0 alias.
+            // Resolve the chat container by view type.
             for(Field f:chat.getClass().getDeclaredFields()){
                 if(!FrameLayout.class.isAssignableFrom(f.getType()))continue;
                 f.setAccessible(true);Object v=f.get(chat);
@@ -785,7 +672,7 @@ public final class ChatBookmarkFeature {
         }catch(Throwable ignored){}
         return null;
     }
-    /** Keep English labels usable for contributors; retain natural Korean on Korean UI. */
+    /** Fallback labels when the selected locale has no matching key. */
     static String labelForLanguage(String language, String english, String korean) {
         return language != null && ("ko".equals(language) || language.startsWith("ko-")) ? korean : english;
     }
@@ -824,9 +711,7 @@ public final class ChatBookmarkFeature {
         } catch (Throwable ignored) { language = Locale.getDefault().getLanguage(); }
         return labelForLanguage(language, english, korean);
     }
-    /** Formatted translations keep the message number in its natural position
-     *  for each locale, instead of concatenating English-only prefix/suffix.
-     */
+    /** Format message IDs using the locale's complete sentence template. */
     static String formatBookmarkNumber(String template,int messageId) {
         try { return String.format(Locale.ROOT,template,messageId); }
         catch (java.util.IllegalFormatException e) {
@@ -867,7 +752,9 @@ public final class ChatBookmarkFeature {
         long dialogId=activeAdapter.dialogId(chat,activeBinding);
         if(dialogId==0){trace(Log.WARN,"ATTACH_SKIPPED unresolved dialog id; refusing cross-chat bookmark collision");return;}
         long topic=activeAdapter.topicId(chat,activeBinding);
-        String key=activeAdapter.accountId(chat,activeBinding)+"/"+dialogId+"/"+topic;
+        long accountId=activeAdapter.accountId(chat,activeBinding);
+        if(accountId<0){trace(Log.WARN,"ATTACH_SKIPPED account mapping unresolved");return;}
+        String key=accountId+"/"+dialogId+"/"+topic;
         Screen s=new Screen(chat,activity,list,host,key);
         SCREENS.put(chat,s);current=s;
         LinearLayout bar=new LinearLayout(s.context);
@@ -978,10 +865,7 @@ public final class ChatBookmarkFeature {
         trace(Log.INFO,"ALBUM_ROW_PINNED source=semantic-message-ids cells="+ids.size());
         return true;
     }
-    /** Reconstruct the same physical bottom row after view recycling. A partial
-     *  row stays pinned for inset calculation but its label is not drawn until
-     *  all pinned tiles are attached. This avoids a line inside a partial album.
-     */
+    /** Rebuild the visible album row without changing its pinned message IDs. */
     private static Boundary pinnedAlbumBoundary(Screen s){
         Boundary b=new Boundary();
         b.grouped=true;
@@ -1006,8 +890,7 @@ public final class ChatBookmarkFeature {
         return b;
     }
     private static void refreshAnchor(Screen s){
-        // Only checkpoint/group/width changes may invalidate the semantic row.
-        // Passing a pixel viewport threshold must not release the 39dp inset.
+        // Scrolling does not invalidate the album's pinned bottom row.
         if(!shouldKeepPinnedAlbumRow(s.mark,s.pinnedMark,s.markedGroup,s.pinnedGroup,
                 s.list.getWidth(),s.pinnedWidth,s.pinnedBottomMessageIds.size())
                 && !s.pinnedBottomMessageIds.isEmpty())resetPinnedAlbumRow(s);
@@ -1030,8 +913,7 @@ public final class ChatBookmarkFeature {
             s.bottomRow.clear();
             s.bottomRow.addAll(b.row);
         }
-        // Refresh 39dp insets once when the album's bottom row is first pinned.
-        // Do not relayout when the viewport merely reveals/hides pinned tiles.
+        // Viewport changes are draw-only; only a new pin changes the inset.
         if(needsInsetRelayout(changed,initialAlbumPin,s.markedGroup!=0)){
             invalidateCachedInsets(s);
         }else if(pinned && changed && !s.pinnedRowLogged){
@@ -1059,7 +941,7 @@ public final class ChatBookmarkFeature {
     private static void startChoosing(Screen s){
         if(!isEnabled() || s.chooser!=null)return;
         trace(Log.INFO,"CHOOSER_REQUESTED enabled=true");
-        // Only a 48dp toolbar; do not intercept or disable the chat beneath it.
+        // Keep the overlay limited to the bookmark controls.
         FrameLayout layer=new FrameLayout(s.context);
         layer.setClickable(true);
         LinearLayout banner=new LinearLayout(s.context);
@@ -1088,10 +970,8 @@ public final class ChatBookmarkFeature {
         layer.bringToFront();
         trace(Log.INFO,"CHOOSER_OPEN mode=passive-scroll");
     }
-    /** The listener API can be shrunk by R8 even when RecyclerView itself remains.
-     *  Android's dispatchTouchEvent(MotionEvent):boolean override retains its platform
-     *  signature. Walk the *actual list object* upward to find its nearest app-owned
-     *  implementation, rather than pinning any Nekogram alias or RecyclerView method.
+    /** Hook the list's nearest app-owned touch dispatch override.
+     *  Its Android platform signature is stable even when RecyclerView APIs are shrunk.
      */
     static Method findTouchDispatchMethod(Class<?> concreteListClass){
         for(Class<?> c=concreteListClass;
@@ -1214,8 +1094,7 @@ public final class ChatBookmarkFeature {
     }
     private static void endChoosing(Screen s){
         FrameLayout layer=s.chooser;s.chooser=null;
-        // The app-owned dispatch hook is shared and kept registered until process exit.
-        // It is inert outside selection mode because s.chooser becomes null above.
+        // The shared touch hook is inactive outside selection mode.
         s.forwardingTouchCancel=false;
         if(layer!=null && layer.getParent() instanceof ViewGroup)
             ((ViewGroup)layer.getParent()).removeView(layer);

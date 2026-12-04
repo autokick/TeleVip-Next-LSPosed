@@ -5,9 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
-/** Explicit allowlist. Adding another adapter never silently enables untested
- * clients: register it here only after all picker, album and jump tests pass.
- */
+/** Only explicitly registered clients receive the bookmark feature. */
 public final class BookmarkClientRegistry {
     private static final Map<String, BookmarkClientAdapter> ADAPTERS;
     static {

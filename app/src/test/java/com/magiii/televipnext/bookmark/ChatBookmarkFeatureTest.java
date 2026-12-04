@@ -21,37 +21,37 @@ public class ChatBookmarkFeatureTest {
         assertEquals(0L, NekogramBookmarkAdapter.numericId(Double.valueOf(123.5)));
     }
     private static class ObfuscatedFragment {
-        @SuppressWarnings("unused") private android.os.Bundle M;
+        @SuppressWarnings("unused") private android.os.Bundle payload;
     }
     private static class ObfuscatedChat extends ObfuscatedFragment {}
     @Test public void inheritedBundleCanBeFoundWithoutPublicGetter() {
         java.lang.reflect.Field found = NekogramBookmarkAdapter.findArgumentsField(ObfuscatedChat.class);
         assertTrue(found != null);
-        assertEquals("M", found.getName());
+        assertEquals("payload", found.getName());
         assertEquals(android.os.Bundle.class, found.getType());
     }
         @Test public void switchDefaultIsDisabled() {
-        // ConfigPreferences returns false until a setting is explicitly written.
+        // The feature requires explicit opt-in.
         assertFalse(com.magiii.televipnext.Configs.ConfigPreferences.getBoolean(
                 com.magiii.televipnext.language.Keys.ChatBookmarks));
     }
-    static class RawMessage { @SuppressWarnings("unused") int a; }
-    static class Wrapper { @SuppressWarnings("unused") RawMessage k; }
+    static class RawMessage { @SuppressWarnings("unused") int serialNumber; }
+    static class Wrapper { @SuppressWarnings("unused") RawMessage rawOwner; }
     static class Cell {
-        @SuppressWarnings("unused") private Wrapper t(){ return null; }
+        @SuppressWarnings("unused") private Wrapper messageGetter(){ return null; }
         @SuppressWarnings("unused") private int other(){ return 0; }
     }
     @Test public void mappedNekogramGetterMustMatchReturnType() {
-        java.lang.reflect.Method getter=ChatBookmarkFeature.findNoArgObjectMethod(Cell.class,"t",Wrapper.class);
+        java.lang.reflect.Method getter=ChatBookmarkFeature.findNoArgObjectMethod(Cell.class,"messageGetter",Wrapper.class);
         assertTrue(getter!=null);
-        assertEquals("t", getter.getName());
+        assertEquals("messageGetter", getter.getName());
         assertTrue(ChatBookmarkFeature.findNoArgObjectMethod(Cell.class,"other",Wrapper.class)==null);
-        assertTrue(ChatBookmarkFeature.findNoArgObjectMethod(Cell.class,"t",RawMessage.class)==null);
+        assertTrue(ChatBookmarkFeature.findNoArgObjectMethod(Cell.class,"messageGetter",RawMessage.class)==null);
     }
     @Test public void obfuscatedRawMessageCanBeIdentifiedByType() throws Exception {
-        java.lang.reflect.Field owner=Wrapper.class.getDeclaredField("k");
+        java.lang.reflect.Field owner=Wrapper.class.getDeclaredField("rawOwner");
         assertTrue(ChatBookmarkFeature.isExpectedRawMessageField(owner,RawMessage.class));
-        java.lang.reflect.Field id=RawMessage.class.getDeclaredField("a");
+        java.lang.reflect.Field id=RawMessage.class.getDeclaredField("serialNumber");
         assertEquals(int.class,id.getType());
     }
         private abstract static class FakeChatListBase extends android.view.ViewGroup {
@@ -70,35 +70,33 @@ public class ChatBookmarkFeatureTest {
         assertTrue(ChatBookmarkFeature.findTouchDispatchMethod(android.view.ViewGroup.class)==null);
         assertTrue(ChatBookmarkFeature.findTouchDispatchMethod(String.class)==null);
     }
-        @Test public void groupedAlbumWithoutBottomFlagsMustHaveMultipleVisibleTiles() {
-        assertFalse(ChatBookmarkFeature.shouldRenderGroupRow(0,false));
-        assertFalse(ChatBookmarkFeature.shouldRenderGroupRow(1,false));
-        assertTrue(ChatBookmarkFeature.shouldRenderGroupRow(2,false));
-        assertTrue(ChatBookmarkFeature.shouldRenderGroupRow(3,false));
-        assertTrue(ChatBookmarkFeature.shouldRenderGroupRow(1,true));
-        assertFalse(ChatBookmarkFeature.shouldRenderGroupRow(0,true));
+        @Test public void groupedAlbumRequiresMultipleVisibleTiles() {
+        assertFalse(ChatBookmarkFeature.shouldRenderGroupRow(0));
+        assertFalse(ChatBookmarkFeature.shouldRenderGroupRow(1));
+        assertTrue(ChatBookmarkFeature.shouldRenderGroupRow(2));
+        assertTrue(ChatBookmarkFeature.shouldRenderGroupRow(3));
     }
         @Test public void groupedAlbumUsesOneStableCheckpointAcrossSiblingTiles() {
-        // 880 is an illustrative checkpoint; IDs are never hard-coded in runtime.
-        assertEquals(880, ChatBookmarkFeature.stableAnchorId(880,877,true));
-        assertEquals(880, ChatBookmarkFeature.stableAnchorId(880,879,true));
-        assertEquals(880, ChatBookmarkFeature.stableAnchorId(880,880,true));
-        assertEquals(879, ChatBookmarkFeature.stableAnchorId(880,879,false));
-        assertEquals(0, ChatBookmarkFeature.stableAnchorId(880,0,true));
+        // Every tile in one album resolves to the saved checkpoint.
+        assertEquals(120, ChatBookmarkFeature.stableAnchorId(120,117,true));
+        assertEquals(120, ChatBookmarkFeature.stableAnchorId(120,119,true));
+        assertEquals(120, ChatBookmarkFeature.stableAnchorId(120,120,true));
+        assertEquals(119, ChatBookmarkFeature.stableAnchorId(120,119,false));
+        assertEquals(0, ChatBookmarkFeature.stableAnchorId(120,0,true));
     }
     @Test public void albumPinRemainsValidAcrossViewportThresholds() {
         // No y-coordinate or visible-cell count is part of the semantic pin.
-        assertTrue(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,880,1234L,1234L,
+        assertTrue(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(120,120,1234L,1234L,
                 1080,1080,2));
-        assertTrue(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,880,1234L,1234L,
+        assertTrue(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(120,120,1234L,1234L,
                 1080,1080,2));
-        assertFalse(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,880,1234L,1234L,
+        assertFalse(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(120,120,1234L,1234L,
                 1080,1080,0));
-        assertFalse(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,880,1234L,4321L,
+        assertFalse(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(120,120,1234L,4321L,
                 1080,1080,2));
-        assertFalse(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,880,1234L,1234L,
+        assertFalse(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(120,120,1234L,1234L,
                 1080,1920,2));
-        assertFalse(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,879,1234L,1234L,
+        assertFalse(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(120,119,1234L,1234L,
                 1080,1080,2));
     }
     @Test public void partialAlbumDoesNotShowPrematureDivider() {
@@ -118,9 +116,9 @@ public class ChatBookmarkFeatureTest {
         assertFalse(ChatBookmarkFeature.needsInsetRelayout(false,false,false));
     }
     @Test public void formatsMessageNumbersWithoutEnglishWordOrder() {
-        assertEquals("Message #881 selected",ChatBookmarkFeature.formatBookmarkNumber("Message #%d selected",881));
-        assertEquals("メッセージ #881 を選択しました",ChatBookmarkFeature.formatBookmarkNumber("メッセージ #%d を選択しました",881));
-        assertEquals("메시지 #881 선택됨",ChatBookmarkFeature.formatBookmarkNumber("메시지 #%d 선택됨",881));
+        assertEquals("Message #121 selected",ChatBookmarkFeature.formatBookmarkNumber("Message #%d selected",121));
+        assertEquals("メッセージ #121 を選択しました",ChatBookmarkFeature.formatBookmarkNumber("メッセージ #%d を選択しました",121));
+        assertEquals("메시지 #121 선택됨",ChatBookmarkFeature.formatBookmarkNumber("메시지 #%d 선택됨",121));
     }
         @Test public void englishAndKoreanLabels() {
         assertEquals("Set bookmark", ChatBookmarkFeature.labelForLanguage("en", "Set bookmark", "책갈피 지정"));

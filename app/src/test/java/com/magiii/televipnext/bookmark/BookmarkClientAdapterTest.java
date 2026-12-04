@@ -5,9 +5,7 @@ import java.lang.reflect.Method;
 import java.util.Collections;
 import static org.junit.Assert.*;
 
-/** Contract tests: existing Nekogram gates and jump calling conventions remain
- * unchanged, and adding an adapter cannot silently enable an unverified fork.
- */
+/** Coverage for adapter registration and host symbol discovery. */
 public class BookmarkClientAdapterTest {
     @Test public void registryOnlyActivatesTheVerifiedNekogramAdapter() {
         assertEquals(Collections.singleton(NekogramBookmarkAdapter.PACKAGE),
@@ -39,34 +37,69 @@ public class BookmarkClientAdapterTest {
         return new BookmarkClientBinding(ClassicJump.class,
                 ClassicJump.class.getDeclaredField("id"),
                 ClassicJump.class.getDeclaredMethod("move",int.class,int.class,int.class,int.class,boolean.class,boolean.class),
-                null,null,null,jump);
+                jump);
     }
-    @Test public void preservesBothLegacyJumpSignaturesAndArgumentOrder() throws Exception {
+    @Test public void supportsBothJumpSignaturesAndArgumentOrder() throws Exception {
         NekogramBookmarkAdapter adapter=new NekogramBookmarkAdapter();
         ClassicJump classic=new ClassicJump();
         Method classicMethod=NekogramBookmarkAdapter.findJumpMethod(ClassicJump.class);
         assertNotNull(classicMethod);
-        adapter.jumpToMessage(classic,bindingFor(classicMethod),881);
-        assertEquals(881,classic.id);
+        adapter.jumpToMessage(classic,bindingFor(classicMethod),101);
+        assertEquals(101,classic.id);
         ForkSignatureJump fork=new ForkSignatureJump();
         Method forkMethod=NekogramBookmarkAdapter.findJumpMethod(ForkSignatureJump.class);
         assertNotNull(forkMethod);
-        adapter.jumpToMessage(fork,bindingFor(forkMethod),882);
-        assertEquals(882,fork.id);
+        adapter.jumpToMessage(fork,bindingFor(forkMethod),102);
+        assertEquals(102,fork.id);
         assertFalse(NekogramBookmarkAdapter.isJumpSignatureSupported(
                 BadJump.class.getDeclaredMethod("move",int.class,long.class,boolean.class)));
         assertTrue(NekogramBookmarkAdapter.isJumpSignatureSupported(classicMethod));
         assertTrue(NekogramBookmarkAdapter.isJumpSignatureSupported(forkMethod));
     }
+    static class ChatWithLists {
+        @SuppressWarnings("unused") OwnedList messages;
+        @SuppressWarnings("unused") OtherList suggestions;
+    }
+    static class OwnedList {
+        @SuppressWarnings("unused") ChatWithLists chat;
+    }
+    static class OtherList {
+        @SuppressWarnings("unused") Object unrelated;
+    }
+    @Test public void recognizesChatOwnedListByFieldType() {
+        assertTrue(NekogramBookmarkAdapter.isChatOwnedListType(OwnedList.class,ChatWithLists.class));
+        assertFalse(NekogramBookmarkAdapter.isChatOwnedListType(OtherList.class,ChatWithLists.class));
+    }
+    static class ViewFactory {
+        @SuppressWarnings("unused") android.view.View x(android.content.Context c){return null;}
+    }
+    static class AmbiguousFactories {
+        @SuppressWarnings("unused") android.view.View x(android.content.Context c){return null;}
+        @SuppressWarnings("unused") android.view.View y(android.content.Context c){return null;}
+    }
+    @Test public void requiresUniqueContextToViewMethod() {
+        assertNotNull(NekogramBookmarkAdapter.findCreateViewMethod(ViewFactory.class));
+        assertNull(NekogramBookmarkAdapter.findCreateViewMethod(AmbiguousFactories.class));
+    }
+    static class MappedAccount {
+        @SuppressWarnings("unused") static int q=2;
+        @SuppressWarnings("unused") int x=3;
+        @SuppressWarnings("unused") static long y=4;
+    }
+    @Test public void selectedAccountMustBeStaticIntFromMapping() throws Exception {
+        assertEquals("q",NekogramBookmarkAdapter.findSelectedAccountField(MappedAccount.class,"q").getName());
+        assertNull(NekogramBookmarkAdapter.findSelectedAccountField(MappedAccount.class,"x"));
+        assertNull(NekogramBookmarkAdapter.findSelectedAccountField(MappedAccount.class,"y"));
+        assertNull(NekogramBookmarkAdapter.findSelectedAccountField(MappedAccount.class,"missing"));
+    }
     @Test public void bindingRejectsMissingRequiredChatListOrCreateMethod() throws Exception {
         Method m=NekogramBookmarkAdapter.findJumpMethod(ClassicJump.class);
         try {
-            new BookmarkClientBinding(ClassicJump.class,null,m,null,null,null,m);
+            new BookmarkClientBinding(ClassicJump.class,null,m,m);
             fail("missing list field must fail closed");
         }catch(IllegalArgumentException expected){}
         try {
-            new BookmarkClientBinding(ClassicJump.class,ClassicJump.class.getDeclaredField("id"),null,
-                    null,null,null,m);
+            new BookmarkClientBinding(ClassicJump.class,ClassicJump.class.getDeclaredField("id"),null,m);
             fail("missing view constructor must fail closed");
         }catch(IllegalArgumentException expected){}
     }

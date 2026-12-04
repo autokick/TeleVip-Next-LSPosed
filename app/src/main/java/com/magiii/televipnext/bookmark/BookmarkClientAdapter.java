@@ -1,14 +1,11 @@
 package com.magiii.televipnext.bookmark;
 
-/** Host-client compatibility boundary. Shared bookmark UI, storage, touch and
- * album layout live in ChatBookmarkFeature, never in a client adapter.
- * A new client is activated only after explicit registry registration/testing.
- */
+/** Host-specific chat discovery and navigation for shared bookmarks. */
 public interface BookmarkClientAdapter {
     String packageName();
-    /** Discovery runs before TeleVip's shared message mapper, as in Nekogram v1. */
+    /** Discover the host chat class before resolving shared message symbols. */
     Class<?> findChatClass(ClassLoader loader, Class<?> recycler) throws Exception;
-    /** Reflect host fields only after shared message mapping is initialized. */
+    /** Bind the chat list, view factory, and message-navigation method. */
     BookmarkClientBinding bind(Class<?> chatClass, Class<?> recycler) throws Exception;
     long dialogId(Object chat, BookmarkClientBinding binding);
     long topicId(Object chat, BookmarkClientBinding binding);
