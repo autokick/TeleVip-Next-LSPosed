@@ -23,6 +23,8 @@ Common bookmark controls follow the TeleVip Next language selection in all 42 lo
 
 ## Message selection on obfuscated Nekogram releases
 
+For message-picker touch capture, the AndroidX RecyclerView item-touch listener API may be removed or rewritten by R8. Rather than hard-code `RecyclerListView` or `RecyclerView` aliases, the integration walks the live chat list's Java superclass chain and hooks the nearest app-owned `dispatchTouchEvent(MotionEvent)` override using the shared TeleVip Xposed backend. The hook filters by the active chat list and switch state, and is inert when the picker is closed. Tap selection sends a nonpersistent `ACTION_CANCEL` to the original view dispatch before consuming the selected tap so scroll gestures continue normally. An app without a custom dispatch override is deliberately unsupported by this fallback rather than hooking all platform `ViewGroup`s.
+
 The bookmark uses the existing TeleVip Next `AutoMappingResolver` to resolve each chat cell's `getMessageObject` method and the message owner's `id` field after startup. This avoids relying on obsolete un-obfuscated names or guessed R8 aliases. On Nekogram 13.4.1 the validated DEX chain is `ChatMessageCell p72.t() -> MessageObject w77.k -> TLRPC$Message ojb.a` (integer message ID); these actual aliases are discovered from the host mapping rather than hard-coded in Java. Grouping remains optional when the auto-mapper has not resolved a `grouped_id` field, so failure to resolve an album boundary cannot prevent regular message selection. The LSPosed module log reports picker registration, tap delivery, mapping readiness, and selection success/failure without logging personal chat contents or identifiers.
 
 ## Scope and limitations

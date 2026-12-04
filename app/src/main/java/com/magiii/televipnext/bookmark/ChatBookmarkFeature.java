@@ -37,8 +37,6 @@ import com.magiii.televipnext.language.Translator;
 import java.util.Locale;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -94,6 +92,10 @@ public final class ChatBookmarkFeature {
     private static Class<?> cellA, cellB, messageClass;
     private static final Map<Class<?>,Method> CELL_GETTERS=Collections.synchronizedMap(new HashMap<>());
     private static final Set<Class<?>> NO_CELL_GETTER=Collections.synchronizedSet(new java.util.HashSet<>());
+    /** Hook runtime ViewGroup dispatch implementations once per declaring method.
+     *  No obfuscated RecyclerView class names, fixed adapter aliases, or replaced listeners.
+     */
+    private static final Set<Method> TOUCH_DISPATCH_HOOKS=Collections.synchronizedSet(new java.util.HashSet<>());
     private static Class<?> rawWrapperType;
     private static Field rawMessageField, rawIdField, rawRealIdField, rawGroupedField;
     private static volatile boolean mappingReady, mappingWarned, discoveryFailed;
@@ -113,9 +115,7 @@ public final class ChatBookmarkFeature {
         TextView status;
         LinearLayout toolbar;
         FrameLayout chooser;
-        Object touchObserver;
-        Method removeTouchObserver;
-        Collection<?> touchObserverCollection;
+        boolean forwardingTouchCancel;
         float pickStartX,pickStartY;
         long pickStartTime,lastPickUpTime;
         boolean pickDragged;
@@ -1075,7 +1075,7 @@ public final class ChatBookmarkFeature {
         FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(-1,dp(s.context,48),Gravity.TOP);
         bp.topMargin=dp(s.context,56);
         s.chooser=layer;
-        if(!installTouchObserver(s)){
+        if(!installTouchDispatchHook(s)){
             s.chooser=null;
             toast(s,label("Message picker unavailable: check logs", "메시지 선택 터치 연결 실패 - 로그 확인"));
             trace(Log.ERROR,"CHOOSER_SETUP_ABORTED; nonblocking UI kept");
@@ -1086,64 +1086,66 @@ public final class ChatBookmarkFeature {
         layer.bringToFront();
         trace(Log.INFO,"CHOOSER_OPEN mode=passive-scroll");
     }
-    private static boolean isItemTouchListenerType(Class<?> t,Class<?> rv){
-        if(!t.isInterface())return false;
-        boolean intercept=false,pass=false,disallow=false;
-        for(Method m:t.getDeclaredMethods()){
-            Class<?>[] a=m.getParameterTypes();
-            if(a.length==2 && a[0]==rv && a[1]==MotionEvent.class){
-                intercept |= m.getReturnType()==boolean.class;
-                pass |= m.getReturnType()==void.class;
-            }
-            if(a.length==1 && a[0]==boolean.class && m.getReturnType()==void.class)disallow=true;
+    /** The listener API can be shrunk by R8 even when RecyclerView itself remains.
+     *  Android's dispatchTouchEvent(MotionEvent):boolean override retains its platform
+     *  signature. Walk the *actual list object* upward to find its nearest app-owned
+     *  implementation, rather than pinning any Nekogram alias or RecyclerView method.
+     */
+    static Method findTouchDispatchMethod(Class<?> concreteListClass){
+        for(Class<?> c=concreteListClass;
+                c!=null && ViewGroup.class.isAssignableFrom(c) && c!=ViewGroup.class;
+                c=c.getSuperclass()){
+            try{
+                Method m=c.getDeclaredMethod("dispatchTouchEvent",MotionEvent.class);
+                if(m.getReturnType()!=boolean.class
+                        || java.lang.reflect.Modifier.isAbstract(m.getModifiers())
+                        || java.lang.reflect.Modifier.isStatic(m.getModifiers()))continue;
+                m.setAccessible(true);
+                return m;
+            }catch(Throwable ignored){}
         }
-        return intercept&&pass&&disallow;
+        return null; // Never hook framework-wide ViewGroup.dispatchTouchEvent.
     }
-    private static Collection<?> findObserverCollection(Class<?> rv,Object list,Object observer)throws Exception{
-        for(Class<?> c=rv;c!=null && c!=ViewGroup.class;c=c.getSuperclass()){
-            for(Field f:c.getDeclaredFields()){
-                if(!Collection.class.isAssignableFrom(f.getType()))continue;
-                f.setAccessible(true);Object value=f.get(list);
-                if(value instanceof Collection && ((Collection<?>)value).contains(observer))return (Collection<?>)value;
-            }
-        }
-        return null;
-    }
-    private static boolean installTouchObserver(Screen s){
+    private static boolean installTouchDispatchHook(Screen screen){
         try{
-            Class<?> rv=Class.forName("androidx.recyclerview.widget.RecyclerView",false,s.list.getClass().getClassLoader());
-            Class<?> type=null;List<Method> methods=new ArrayList<>();
-            for(Method m:rv.getDeclaredMethods()){
-                Class<?>[] a=m.getParameterTypes();
-                if(m.getReturnType()==void.class && a.length==1 && isItemTouchListenerType(a[0],rv)){
-                    type=a[0];m.setAccessible(true);methods.add(m);
+            Method target=findTouchDispatchMethod(screen.list.getClass());
+            if(target==null)throw new NoSuchMethodException("app-owned ViewGroup dispatchTouchEvent(MotionEvent)");
+            synchronized(TOUCH_DISPATCH_HOOKS){
+                if(!TOUCH_DISPATCH_HOOKS.contains(target)){
+                    XposedCompat.hookMethod(target,new BaseMethodHook(){
+                        @Override protected void beforeMethod(MethodHookParam param){
+                            Screen s=current;
+                            if(s==null || param.thisObject!=s.list || s.chooser==null
+                                    || s.forwardingTouchCancel || !isEnabled()
+                                    || param.args.length!=1 || !(param.args[0] instanceof MotionEvent))return;
+                            MotionEvent event=(MotionEvent)param.args[0];
+                            if(!pickerTouchEvent(s,event))return;
+                            // A valid tap becomes a bookmark selection rather than a
+                            // link/media click. Send CANCEL through the normal app dispatch
+                            // so a child that saw DOWN does not remain pressed. Other
+                            // gestures follow the original chat logic without interference.
+                            s.forwardingTouchCancel=true;
+                            try{
+                                MotionEvent cancel=MotionEvent.obtain(event);
+                                try{
+                                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                                    s.list.dispatchTouchEvent(cancel);
+                                }finally{cancel.recycle();}
+                            }catch(Throwable t){
+                                trace(Log.WARN,"CHOOSER_CANCEL_DISPATCH_FAILED " +t.getClass().getSimpleName());
+                            }finally{s.forwardingTouchCancel=false;}
+                            param.setResult(Boolean.TRUE);
+                        }
+                        @Override protected void onError(Throwable t){
+                            traceFailure("CHOOSER_DISPATCH_HOOK_FAILED",t);
+                        }
+                    });
+                    TOUCH_DISPATCH_HOOKS.add(target);
+                    trace(Log.INFO,"CHOOSER_TOUCH_HOOK_REGISTERED source=runtime-view-hierarchy");
                 }
             }
-            if(type==null || methods.size()<2)throw new NoSuchMethodException("RecyclerView item touch listener API");
-            Object listener=Proxy.newProxyInstance(type.getClassLoader(),new Class<?>[]{type},(proxy,m,args)->{
-                if(m.getDeclaringClass()==Object.class){
-                    if("equals".equals(m.getName()))return proxy==args[0];
-                    if("hashCode".equals(m.getName()))return System.identityHashCode(proxy);
-                    if("toString".equals(m.getName()))return "NekoBookmarkPassiveTouch";
-                }
-                Class<?>[] a=m.getParameterTypes();
-                if(m.getReturnType()==boolean.class && a.length==2 && a[1]==MotionEvent.class)
-                    return pickerTouchEvent(s,(MotionEvent)args[1]);
-                return null;
-            });
-            Method add=null;Collection<?> selected=null;
-            // Probe only matched register/unregister calls; avoid fixed obfuscated aliases.
-            for(Method m:methods){
-                m.invoke(s.list,listener);
-                selected=findObserverCollection(rv,s.list,listener);
-                if(selected!=null){add=m;break;}
-            }
-            if(add==null)throw new IllegalStateException("touch observer was not registered");
-            Method remove=null;
-            for(Method m:methods)if(m!=add){remove=m;break;}
-            s.touchObserver=listener;s.touchObserverCollection=selected;s.removeTouchObserver=remove;
-            s.pickStartTime=0;s.lastPickUpTime=-1;s.pickDragged=false;
-            trace(Log.INFO,"CHOOSER_TOUCH_READY registered=true");
+            screen.pickStartTime=0;screen.lastPickUpTime=-1;screen.pickDragged=false;
+            trace(Log.INFO,"CHOOSER_TOUCH_READY source=dispatchTouchEvent");
             return true;
         }catch(Throwable t){traceFailure("CHOOSER_TOUCH_SETUP_FAILED",t);return false;}
     }
@@ -1210,14 +1212,9 @@ public final class ChatBookmarkFeature {
     }
     private static void endChoosing(Screen s){
         FrameLayout layer=s.chooser;s.chooser=null;
-        if(s.touchObserver!=null){
-            try{
-                if(s.removeTouchObserver!=null)s.removeTouchObserver.invoke(s.list,s.touchObserver);
-                if(s.touchObserverCollection!=null)
-                    ((Collection)s.touchObserverCollection).remove(s.touchObserver);
-            }catch(Throwable t){Log.w(TAG,"CHOOSER_TOUCH_REMOVE_FAILED",t);}
-            s.touchObserver=null;s.removeTouchObserver=null;s.touchObserverCollection=null;
-        }
+        // The app-owned dispatch hook is shared and kept registered until process exit.
+        // It is inert outside selection mode because s.chooser becomes null above.
+        s.forwardingTouchCancel=false;
         if(layer!=null && layer.getParent() instanceof ViewGroup)
             ((ViewGroup)layer.getParent()).removeView(layer);
         Log.i(TAG,"CHOOSER_CLOSED");

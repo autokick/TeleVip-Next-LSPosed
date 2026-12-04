@@ -54,6 +54,22 @@ public class ChatBookmarkFeatureTest {
         java.lang.reflect.Field id=RawMessage.class.getDeclaredField("a");
         assertEquals(int.class,id.getType());
     }
+        private abstract static class FakeChatListBase extends android.view.ViewGroup {
+        protected FakeChatListBase(){ super((android.content.Context)null); }
+        @Override public boolean dispatchTouchEvent(android.view.MotionEvent event){ return false; }
+    }
+    private abstract static class FakeObfuscatedChatList extends FakeChatListBase {}
+    @Test public void findsAndroidDispatchMethodOnInheritedListClass() {
+        java.lang.reflect.Method m=ChatBookmarkFeature.findTouchDispatchMethod(FakeObfuscatedChatList.class);
+        assertTrue(m!=null);
+        assertEquals(FakeChatListBase.class,m.getDeclaringClass());
+        assertEquals(boolean.class,m.getReturnType());
+        assertEquals(android.view.MotionEvent.class,m.getParameterTypes()[0]);
+    }
+    @Test public void neverHooksFrameworkWideTouchDispatcher() {
+        assertTrue(ChatBookmarkFeature.findTouchDispatchMethod(android.view.ViewGroup.class)==null);
+        assertTrue(ChatBookmarkFeature.findTouchDispatchMethod(String.class)==null);
+    }
         @Test public void englishAndKoreanLabels() {
         assertEquals("Set bookmark", ChatBookmarkFeature.labelForLanguage("en", "Set bookmark", "책갈피 지정"));
         assertEquals("책갈피 지정", ChatBookmarkFeature.labelForLanguage("ko", "Set bookmark", "책갈피 지정"));
