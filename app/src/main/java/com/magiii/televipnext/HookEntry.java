@@ -7,6 +7,7 @@ import android.os.Bundle;
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Clients.ClientManager;
+import com.magiii.televipnext.bookmark.ChatBookmarkFeature;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.updater.UpdateManager;
@@ -31,6 +32,13 @@ public final class HookEntry {
         Utils.classLoader = classLoader;
         Utils.pkgName = packageName;
         Utils.sourceDir = appInfo != null ? appInfo.sourceDir : null;
+        // Install structural hooks at the same lifecycle as the standalone bookmark module;
+        // callbacks respect the opt-in setting after TeleVip preferences become available.
+        try {
+            ChatBookmarkFeature.install(packageName, classLoader);
+        } catch (Throwable t) {
+            android.util.Log.e("TeleVipBookmark", "Registration failed during package ready", t);
+        }
 
         HMethod.hookMethod(ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY), "onCreate", Bundle.class, new BaseMethodHook() {
             @Override

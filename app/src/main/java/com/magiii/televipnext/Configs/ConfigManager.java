@@ -270,11 +270,9 @@ public class ConfigManager {
         saveEditsHistory = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.SaveEditsHistory, ConfigPreferences.getBoolean(Keys.SaveEditsHistory), SaveEditsHistory::init));
         items.add(saveEditsHistory);
 
-        // Experimental local-only chat checkpoint. Unlike a generic Telegram feature,
-        // the current hook supports Nekogram and Forkgram only.
+        // Bookmark is Nekogram-only until other clients have verified end-to-end tests.
         chatBookmarks = null;
-        if (ClientManager.is(ClientManager.Client.Nekogram)
-                || ClientManager.is(ClientManager.Client.forkgram)) {
+        if (ClientManager.is(ClientManager.Client.Nekogram)) {
             chatBookmarks = new ConfigItem(ConfigItem.SWITCH, Keys.ChatBookmarks, true,
                     ConfigPreferences.getBoolean(Keys.ChatBookmarks), ChatBookmarkFeature::onSettingChanged);
             items.add(chatBookmarks);

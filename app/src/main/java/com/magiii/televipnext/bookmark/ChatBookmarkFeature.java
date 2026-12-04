@@ -46,12 +46,10 @@ import java.util.Set;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-/** Local-only Telegram topic forwarding checkpoints: Nekogram and Forkgram, LSPosed API 102. */
+/** Local-only Nekogram chat reading checkpoints. */
 public final class ChatBookmarkFeature {
-    private static final String TAG = "NekoBookmark102";
+    private static final String TAG = "TeleVipBookmark";
     private static final String NEKOGRAM = "tw.nekomimi.nekogram";
-    private static final String FORKGRAM = "org.forkgram.messenger";
-    private static volatile String activeTarget;
     private static final Map<Object, Screen> SCREENS = Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile Screen current;
     private static volatile boolean initialized;
@@ -125,7 +123,7 @@ public final class ChatBookmarkFeature {
         }
     }
     static boolean supportsPackage(String packageName) {
-        return NEKOGRAM.equals(packageName) || FORKGRAM.equals(packageName);
+        return NEKOGRAM.equals(packageName);
     }
 
     private static boolean isEnabled() {
@@ -137,7 +135,9 @@ public final class ChatBookmarkFeature {
      */
     public static void onSettingChanged() {
         boolean enabled = isEnabled();
-        if (enabled) install(Utils.pkgName, Utils.classLoader);
+        // Hook registration is handled at package-ready, matching the working standalone
+        // module. Retain retry for a registration failure during initial package loading.
+        if (enabled && !initialized) install(Utils.pkgName, Utils.classLoader);
         List<Screen> screens;
         synchronized (SCREENS) { screens = new ArrayList<>(SCREENS.values()); }
         for (Screen screen : screens) {
@@ -154,23 +154,30 @@ public final class ChatBookmarkFeature {
         Log.i(TAG, "BOOKMARK_ENABLED=" + enabled + " (restart recommended)");
     }
 
-    /** Initialize only for clients that use the tested Nekogram/Forkgram chat layout.
-     *  Invoked through TeleVip Next's shared Xposed backend (API 93 or 101/102).
-     *  Bookmark data stays in the target client's existing local preferences.
+    /** Register Nekogram's structural chat hooks at package-ready, matching the
+     *  working standalone LSPosed module. Preference checks are enforced in callbacks
+     *  after TeleVip Next has initialized its per-target SharedPreferences.
+     *  Keeping the hook registration separate from the settings initialization avoids
+     *  registering inside LaunchActivity.onCreate (too late/recursive on some builds).
      */
     public static void install(String packageName, ClassLoader cl) {
-        if(!supportsPackage(packageName) || !isEnabled() || cl==null)return;
+        if(!supportsPackage(packageName) || cl==null)return;
         if(initialized)return;
-        activeTarget=packageName;
+        if(XposedCompat.getBackend()==null){
+            Log.e(TAG,"REGISTER_DEFERRED backend unavailable; can retry after settings initialization");
+            return;
+        }
+        Log.i(TAG,"REGISTER_START stage=package-ready enabled="+isEnabled()
+                +" backend=ready");
         try {
             Class<?> recycler=Class.forName("androidx.recyclerview.widget.RecyclerView",false,cl);
             Class<?> chat=findChatClass(cl,recycler);
             if(chat==null)throw new ClassNotFoundException("Chat fragment not found by stable view methods");
             // No obfuscated class name is allowed to block screen attachment.
-            boolean mapped=FORKGRAM.equals(activeTarget)?resolveForkgramMapping(cl):resolveMessageMapping(cl);
+            boolean mapped=resolveMessageMapping(cl);
             listField=findChatListField(chat,recycler);
-            dialogField=FORKGRAM.equals(activeTarget)?findLongField(chat,"n6"):findLongField(chat,"G6","e7");
-            topicField=FORKGRAM.equals(activeTarget)?findLongField(chat,"o4"):findLongField(chat,"P4","l5");
+            dialogField=findLongField(chat,"G6","e7");
+            topicField=findLongField(chat,"P4","l5");
             accountField=findAccountField(chat);
             jump=findJumpMethod(chat);
             Method create=findCreateViewMethod(chat);
@@ -260,7 +267,7 @@ public final class ChatBookmarkFeature {
         for(Field f:chat.getDeclaredFields()){
             if(!recycler.isAssignableFrom(f.getType()))continue;
             f.setAccessible(true);
-            if("r1".equals(f.getName()) || "h1".equals(f.getName()) || "W3".equals(f.getName()))return f;
+            if("r1".equals(f.getName()) || "h1".equals(f.getName()))return f;
             if(candidate==null)candidate=f;
         }
         return candidate;
@@ -283,7 +290,7 @@ public final class ChatBookmarkFeature {
             if(m.getReturnType()!=void.class)continue;
             Class<?>[] a=m.getParameterTypes();
             if(a.length!=6 || a[0]!=int.class || a[1]!=int.class)continue;
-            // Older Nekogram scrollToMessage and newer Forkgram scrolling signatures.
+            // Support both known Nekogram scroll-to-message signatures.
             boolean classic=a[2]==int.class && a[3]==int.class && a[4]==boolean.class && a[5]==boolean.class;
             boolean fork=a[2]==boolean.class && a[3]==int.class && a[4]==boolean.class && a[5]==int.class;
             if(classic || fork){m.setAccessible(true);return m;}
@@ -304,7 +311,7 @@ public final class ChatBookmarkFeature {
     }
     private static Class<?> findChatClass(ClassLoader cl,Class<?> recycler){
         // First validate known aliases, then search with a STRICT structural signature.
-        for(String name:new String[]{"org.telegram.ui.ChatActivity","org.telegram.ui.c40"}){
+        for(String name:new String[]{"org.telegram.ui.ChatActivity"}){
             try{
                 Class<?> c=Class.forName(name,false,cl);
                 if(isRealChatClass(c,recycler)){
@@ -378,31 +385,6 @@ public final class ChatBookmarkFeature {
         Log.i(TAG,"DECOR_PARAMS="+lp.getClass().getName()+" rect="+cachedDecorInsets.getName()+
             " dirty="+decorDirty.getName());
         return true;
-    }
-    /** Forkgram aliases are a fast path only. Live message-cell discovery remains
-     * available after future class/name remapping.
-     */
-    private static boolean resolveForkgramMapping(ClassLoader cl){
-        try{
-            Class<?> primary=Class.forName("org.telegram.ui.Cells.f2",false,cl);
-            Class<?> auxiliary=Class.forName("org.telegram.ui.Cells.z0",false,cl);
-            Class<?> wrapper=Class.forName("org.telegram.messenger.l00",false,cl);
-            if(!View.class.isAssignableFrom(primary) || !View.class.isAssignableFrom(auxiliary))return false;
-            Method a=primary.getDeclaredMethod("getMessageObject");
-            Method b=auxiliary.getDeclaredMethod("getMessageObject");
-            if(a.getReturnType()!=wrapper || b.getReturnType()!=wrapper)return false;
-            a.setAccessible(true);b.setAccessible(true);
-            cellA=primary;cellB=auxiliary;getterA=a;getterB=b;messageClass=wrapper;
-            try{getId=wrapper.getDeclaredMethod("W2");getId.setAccessible(true);}catch(Throwable ignored){}
-            try{getGroupId=wrapper.getDeclaredMethod("X1");getGroupId.setAccessible(true);}catch(Throwable ignored){}
-            mappingReady=true;
-            Log.i(TAG,"TARGET_MAPPING=forkgram-13.2.3 cell="+primary.getName()+
-                " auxiliary="+auxiliary.getName()+" msg="+wrapper.getName());
-            return true;
-        }catch(Throwable t){
-            Log.w(TAG,"FORKGRAM_MAPPING_FALLBACK; using stable getMessageObject and raw TL Message");
-            return false;
-        }
     }
     private static Method findStableCellGetter(Class<?> type){
         Method known=CELL_GETTERS.get(type);
@@ -809,13 +791,32 @@ public final class ChatBookmarkFeature {
     static String labelForLanguage(String language, String english, String korean) {
         return language != null && ("ko".equals(language) || language.startsWith("ko-")) ? korean : english;
     }
+    /** UI labels follow TeleVip's selected language, not just the Android locale. */
     private static String label(String english, String korean) {
-        String language="en";
+        String key = null;
+        switch (english) {
+            case "Set bookmark": key = "BookmarkSet"; break;
+            case "Jump to bookmark": key = "BookmarkJump"; break;
+            case "Forwarded up to here": key = "BookmarkDivider"; break;
+            case "Mark forwarded": key = "BookmarkMark"; break;
+            case "Tap a message to mark progress · scrolling works": key = "BookmarkPickHint"; break;
+            case "Remove bookmark": key = "BookmarkRemove"; break;
+            case "No bookmark saved": key = "BookmarkNoSaved"; break;
+            case "Cancel": key = Keys.Cancel; break;
+            default: break;
+        }
         try {
-            String selected=Translator.getSelectedLanguage();
-            language="auto".equals(selected)?Locale.getDefault().getLanguage():selected;
-        }catch(Throwable ignored){language=Locale.getDefault().getLanguage();}
-        return labelForLanguage(language,english,korean);
+            if (key != null) {
+                String localized = Translator.getOrDefault(key, null);
+                if (localized != null && !localized.isEmpty()) return localized;
+            }
+        } catch (Throwable t) { Log.w(TAG,"BOOKMARK_TRANSLATION_FALLBACK",t); }
+        String language = "en";
+        try {
+            String selected = Translator.getSelectedLanguage();
+            language = "auto".equals(selected) ? Locale.getDefault().getLanguage() : selected;
+        } catch (Throwable ignored) { language = Locale.getDefault().getLanguage(); }
+        return labelForLanguage(language, english, korean);
     }
     private static TextView button(Context c,String text){
         TextView v=new TextView(c);v.setText(text);v.setTextColor(Color.WHITE);
