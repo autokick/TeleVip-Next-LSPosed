@@ -49,6 +49,17 @@ import java.util.WeakHashMap;
 /** Local-only Nekogram chat reading checkpoints. */
 public final class ChatBookmarkFeature {
     private static final String TAG = "TeleVipBookmark";
+
+    /** The framework module log is authoritative for injected API 102 code.
+     *  Android's normal app logcat can omit module messages on some hosts.
+     *  Never log chat IDs, message text or user account IDs here.
+     */
+    private static void trace(int priority, String message) {
+        XposedCompat.log(priority, TAG, message);
+    }
+    private static void traceFailure(String message, Throwable error) {
+        XposedCompat.log(Log.ERROR, TAG, message, error);
+    }
     private static final String NEKOGRAM = "tw.nekomimi.nekogram";
     private static final Map<Object, Screen> SCREENS = Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile Screen current;
@@ -151,7 +162,8 @@ public final class ChatBookmarkFeature {
                 }
             } catch (Throwable t) { Log.w(TAG, "SETTINGS_UI_SYNC_FAILED", t); }
         }
-        Log.i(TAG, "BOOKMARK_ENABLED=" + enabled + " (restart recommended)");
+        trace(Log.INFO, "BOOKMARK_ENABLED=" + enabled + " initialized=" + initialized
+                + " preferencesReady=" + ConfigPreferences.isInitialized());
     }
 
     /** Register Nekogram's structural chat hooks at package-ready, matching the
@@ -164,11 +176,11 @@ public final class ChatBookmarkFeature {
         if(!supportsPackage(packageName) || cl==null)return;
         if(initialized)return;
         if(XposedCompat.getBackend()==null){
-            Log.e(TAG,"REGISTER_DEFERRED backend unavailable; can retry after settings initialization");
+            trace(Log.ERROR, "REGISTER_DEFERRED backend unavailable; can retry after settings initialization");
             return;
         }
-        Log.i(TAG,"REGISTER_START stage=package-ready enabled="+isEnabled()
-                +" backend=ready");
+        trace(Log.INFO,"REGISTER_START stage=package-ready enabled="+isEnabled()
+                +" backend=ready preferencesReady="+ConfigPreferences.isInitialized());
         try {
             Class<?> recycler=Class.forName("androidx.recyclerview.widget.RecyclerView",false,cl);
             Class<?> chat=findChatClass(cl,recycler);
@@ -186,10 +198,10 @@ public final class ChatBookmarkFeature {
                 @Override protected void afterMethod(MethodHookParam param) {
                     if(param.hasThrowable())return;
                     try{attach(param.thisObject,param.getResult());}
-                    catch(Throwable t){Log.e(TAG,"ATTACH_FAILED",t);}
+                    catch(Throwable t){traceFailure("ATTACH_FAILED",t);}
                 }
             });
-            Log.i(TAG,"SCREEN_HOOK="+create.getName()+" list="+listField.getName()+
+            trace(Log.INFO,"SCREEN_HOOK="+create.getName()+" list="+listField.getName()+
                 " dialog="+(dialogField==null?"?":dialogField.getName())+
                 " topic="+(topicField==null?"?":topicField.getName())+
                 " mapped="+mapped);
@@ -242,8 +254,8 @@ public final class ChatBookmarkFeature {
                 }
             });
             initialized=true;
-            Log.i(TAG,"READY host=TeleVipNext hooks="+(measureDecor==null?2:3));
-        }catch(Throwable t){Log.e(TAG,"INIT_FAILED",t);}
+            trace(Log.INFO,"READY host=TeleVipNext hooks="+(measureDecor==null?2:3));
+        }catch(Throwable t){traceFailure("INIT_FAILED",t);}
     }
     private static Field fieldIf(Class<?> c,String name,Class<?> type){
         try{Field f=c.getDeclaredField(name);if(f.getType()!=type)return null;f.setAccessible(true);return f;}
@@ -824,18 +836,22 @@ public final class ChatBookmarkFeature {
         v.setPadding(dp(c,8),0,dp(c,8),0);return v;
     }
     private static void attach(Object chat,Object returned)throws Exception{
-        if(!isEnabled())return;
+        if(!isEnabled()){
+            trace(Log.INFO,"ATTACH_SKIPPED feature disabled");
+            return;
+        }
+        trace(Log.INFO,"ATTACH_START feature enabled");
         ViewGroup list=(ViewGroup)listField.get(chat);
         if(list!=null)discoverFromVisible(list);
         FrameLayout host=host(returned,chat);
-        if(list==null || host==null){Log.w(TAG,"ATTACH_SKIPPED no list/host");return;}
+        if(list==null || host==null){trace(Log.WARN,"ATTACH_SKIPPED no list/host");return;}
         Activity activity=activity(host.getContext());
-        if(activity==null){Log.w(TAG,"ATTACH_SKIPPED no activity");return;}
+        if(activity==null){trace(Log.WARN,"ATTACH_SKIPPED no activity");return;}
         Screen old=SCREENS.get(chat);
         if(old!=null && old.host==host){current=old;return;}
         long dialogId=num(chat,dialogField);
         if(dialogId==0)dialogId=dialogFromArguments(chat);
-        if(dialogId==0){Log.w(TAG,"ATTACH_SKIPPED unresolved dialog id; refusing cross-chat bookmark collision");return;}
+        if(dialogId==0){trace(Log.WARN,"ATTACH_SKIPPED unresolved dialog id; refusing cross-chat bookmark collision");return;}
         long topic=num(chat,topicField);
         if(topic==0)topic=topicFromArguments(chat);
         String key=num(chat,accountField)+"/"+dialogId+"/"+topic;
@@ -886,7 +902,7 @@ public final class ChatBookmarkFeature {
             }
         });
         refreshAnchor(s);
-        Log.i(TAG,"ATTACHED list="+list.getClass().getName()+" saved="+(s.mark>0));
+        trace(Log.INFO,"ATTACHED list="+list.getClass().getName()+" saved="+(s.mark>0));
     }
     private static int anchorOf(Screen s){
         if(s.mark<=0)return 0;

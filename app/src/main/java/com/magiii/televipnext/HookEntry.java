@@ -32,12 +32,19 @@ public final class HookEntry {
         Utils.classLoader = classLoader;
         Utils.pkgName = packageName;
         Utils.sourceDir = appInfo != null ? appInfo.sourceDir : null;
+        if ("tw.nekomimi.nekogram".equals(packageName)) {
+            com.magiii.televipnext.xposed.XposedCompat.log(
+                    android.util.Log.INFO, "TeleVipBookmark",
+                    "HOOK_ENTRY reached backend=" + (com.magiii.televipnext.xposed.XposedCompat.getBackend() != null)
+                            + " classLoader=" + (classLoader != null));
+        }
         // Install structural hooks at the same lifecycle as the standalone bookmark module;
         // callbacks respect the opt-in setting after TeleVip preferences become available.
         try {
             ChatBookmarkFeature.install(packageName, classLoader);
         } catch (Throwable t) {
-            android.util.Log.e("TeleVipBookmark", "Registration failed during package ready", t);
+            com.magiii.televipnext.xposed.XposedCompat.log(
+                    android.util.Log.ERROR, "TeleVipBookmark", "Registration failed during package ready", t);
         }
 
         HMethod.hookMethod(ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY), "onCreate", Bundle.class, new BaseMethodHook() {
