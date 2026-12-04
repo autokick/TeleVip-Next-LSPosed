@@ -140,6 +140,43 @@ public class LocalizationTest {
         }
     }
 
+    /** Every language has real text for each bookmark dialog and error state.
+     *  This catches the previous regression where 40 locales displayed English.
+     */
+    @Test
+    public void bookmarkDialogsAndErrorsAreTranslatedAcrossAllLocales() throws Exception {
+        File langDir = resolveLangDir();
+        JsonObject english = readJson(new File(langDir,"en.json"));
+        String[] keys = {
+                "BookmarkConfirmTitle", "BookmarkConfirmBody", "BookmarkChooseAgain",
+                "BookmarkForwardedToast", "BookmarkRemovePrompt", "BookmarkDelete",
+                "BookmarkJumpFailed", "BookmarkPickerUnavailable", "BookmarkEmptyStatus"
+        };
+        for(String code:Translator.SUPPORTED_LANGS){
+            if(Translator.LANG_AUTO.equals(code))continue;
+            JsonObject obj=readJson(new File(langDir,code+".json"));
+            for(String key:keys){
+                assertTrue(code+" missing "+key,obj.has(key));
+                String val=obj.get(key).getAsString();
+                assertFalse(code+" blank "+key,val.trim().isEmpty());
+                if(!"en".equals(code))
+                    assertFalse(code+" untranslated "+key,english.get(key).getAsString().equals(val));
+            }
+            assertEquals(code+" confirmation placeholder",1,
+                    countOccurrences(obj.get("BookmarkConfirmTitle").getAsString(),"%d"));
+            assertEquals(code+" confirmation toast placeholder",1,
+                    countOccurrences(obj.get("BookmarkForwardedToast").getAsString(),"%d"));
+            assertTrue(code+" confirmation body must retain two paragraphs",
+                    obj.get("BookmarkConfirmBody").getAsString().contains("\n"));
+        }
+    }
+
+    private static int countOccurrences(String text,String token){
+        int count=0,pos=0;
+        while((pos=text.indexOf(token,pos))>=0){ count++;pos+=token.length(); }
+        return count;
+    }
+
     @Test
     public void normalizeLangCodeDisplayNamesAndRtlSupportAllLanguages() {
         assertTrue(Translator.SUPPORTED_LANGS.length >= 7);

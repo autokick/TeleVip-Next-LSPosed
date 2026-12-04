@@ -8,7 +8,7 @@ Some clients occasionally reopen a conversation at the wrong scroll position. Bo
 
 ## Setting and activation
 
-**TeleVip Next > Messages > Chat Bookmarks** appears on Nekogram only. It is **OFF by default**. The structural hooks register at package-ready (as in the proven standalone module). ON enables their UI and behavior after target preferences load, and a restart is recommended to show the toolbar reliably. Turning it off immediately hides the existing toolbar and disables drawing/selection; restarting the client leaves the lightweight hooks present but inactive while OFF. Existing per-chat bookmarks are preserved. All 42 locale dictionaries contain native translations for the setting and key in-chat controls (setting title/description, set/jump, divider, forwarding mark, picker hint, remove and no-bookmark status); less-common dialog/error strings still fall back to English outside Korean UI.
+**TeleVip Next > Messages > Chat Bookmarks** appears on Nekogram only. It is **OFF by default**. The structural hooks register at package-ready (as in the proven standalone module). ON enables their UI and behavior after target preferences load, and a restart is recommended to show the toolbar reliably. Turning it off immediately hides the existing toolbar and disables drawing/selection; restarting the client leaves the lightweight hooks present but inactive while OFF. Existing per-chat bookmarks are preserved. All 42 locale dictionaries now translate the setting, in-chat controls, confirmation dialog title/body/choices, deletion dialog, success toast and error notices. Message IDs use translated format templates rather than English word-order concatenation.
 
 ## Usage
 
@@ -19,7 +19,11 @@ After enabling Chat Bookmarks and restarting Nekogram, open a conversation:
 3. Tap **Jump to bookmark** to return to the saved location.
 4. Long-press the status label to remove the checkpoint.
 
-Common bookmark controls follow the TeleVip Next language selection in all 42 locales; some secondary confirmation/error messages still fall back to English (Korean is translated). Bookmarks are per account/chat/topic and remain local to each client's `nekobookmark_local_v2` preferences. Because the original module and this integration use the same per-client SharedPreferences file (`nekobookmark_local_v2`) and key scheme, existing checkpoints should remain accessible in the same client installation; confirm this on-device before relying on them.
+All bookmark controls and confirmation/error dialogs follow TeleVip Next's chosen language across all 42 shipped locales; English is reserved for the English locale and unforeseen asset-loading failures. Bookmarks are per account/chat/topic and remain local to each client's `nekobookmark_local_v2` preferences. Because the original module and this integration use the same per-client SharedPreferences file (`nekobookmark_local_v2`) and key scheme, existing checkpoints should remain accessible in the same client installation; confirm this on-device before relying on them.
+
+## Complete bookmark dialog localization
+
+Previously, the dialog's `Message #%d selected` heading, confirmation body and **Choose again** action were absent from the localization key map, so non-Korean locales showed English except for the already-localized positive button. The confirmation/deletion/error/status strings now use nine additional translated keys in **all 42 languages**. `BookmarkConfirmTitle` and `BookmarkForwardedToast` contain a language-positioned `%d` placeholder so numbers can be inserted without concatenating English fragments. `LocalizationTest` verifies key parity, placeholders and absence of English-value fallbacks in all 41 non-English packs; the image-reported Japanese behavior is covered explicitly.
 
 ## Message selection on obfuscated Nekogram releases
 

@@ -978,6 +978,14 @@ public final class ChatBookmarkFeature {
             case "Tap a message to mark progress · scrolling works": key = "BookmarkPickHint"; break;
             case "Remove bookmark": key = "BookmarkRemove"; break;
             case "No bookmark saved": key = "BookmarkNoSaved"; break;
+            case "Choose again": key = "BookmarkChooseAgain"; break;
+            case "Mark this message as the last forwarded item?\nA progress divider will appear below it.":
+                key = "BookmarkConfirmBody"; break;
+            case "Remove the forwarding checkpoint for this topic?": key = "BookmarkRemovePrompt"; break;
+            case "Delete": key = "BookmarkDelete"; break;
+            case "Jump failed: check logs": key = "BookmarkJumpFailed"; break;
+            case "Message picker unavailable: check logs": key = "BookmarkPickerUnavailable"; break;
+            case "#none": key = "BookmarkEmptyStatus"; break;
             case "Cancel": key = Keys.Cancel; break;
             default: break;
         }
@@ -993,6 +1001,27 @@ public final class ChatBookmarkFeature {
             language = "auto".equals(selected) ? Locale.getDefault().getLanguage() : selected;
         } catch (Throwable ignored) { language = Locale.getDefault().getLanguage(); }
         return labelForLanguage(language, english, korean);
+    }
+    /** Formatted translations keep the message number in its natural position
+     *  for each locale, instead of concatenating English-only prefix/suffix.
+     */
+    static String formatBookmarkNumber(String template,int messageId) {
+        try { return String.format(Locale.ROOT,template,messageId); }
+        catch (java.util.IllegalFormatException e) {
+            return "#" + messageId;
+        }
+    }
+    private static String localizedNumber(String key,String english,String korean,int id) {
+        String template;
+        try { template=Translator.getOrDefault(key,null); }
+        catch(Throwable t) { template=null; }
+        if(template==null || template.isEmpty()){
+            String selected;
+            try { selected=Translator.getSelectedLanguage(); }
+            catch(Throwable t) { selected=Locale.getDefault().getLanguage(); }
+            template=labelForLanguage(selected,english,korean);
+        }
+        return formatBookmarkNumber(template,id);
     }
     private static TextView button(Context c,String text){
         TextView v=new TextView(c);v.setText(text);v.setTextColor(Color.WHITE);
@@ -1358,12 +1387,12 @@ public final class ChatBookmarkFeature {
     }
     private static void confirm(Screen s,int id){
         new AlertDialog.Builder(s.activity)
-            .setTitle(label("Message #", "메시지 #")+id+label(" selected", " 선택"))
-            .setMessage(label("Mark this message as the last forwarded item?\nA progress divider will appear below it.", "이 메시지 바로 아래부터 미처리로 표시할까요?\n여기까지 포워딩 완료 구분선을 삽입합니다."))
+            .setTitle(localizedNumber("BookmarkConfirmTitle", "Message #%d selected", "메시지 #%d 선택됨",id))
+            .setMessage(label("Mark this message as the last forwarded item?\nA progress divider will appear below it.", "이 메시지를 마지막 전달 항목으로 표시할까요?\n이 메시지 아래에 진행 구분선이 표시됩니다."))
             .setNegativeButton(label("Choose again", "다시 선택"),null)
             .setPositiveButton(label("Mark forwarded", "여기까지 완료"),(dialog,which)->{
                 save(s,id);endChoosing(s);
-                toast(s,label("Forwarded through message #", "메시지 #")+id+label("", "까지 완료"));
+                toast(s,localizedNumber("BookmarkForwardedToast", "Forwarded through message #%d", "메시지 #%d까지 전달 완료",id));
             }).show();
     }
     private static void endChoosing(Screen s){

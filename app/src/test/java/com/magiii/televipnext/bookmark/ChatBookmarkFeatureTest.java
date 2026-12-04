@@ -117,7 +117,12 @@ public class ChatBookmarkFeatureTest {
         assertTrue(ChatBookmarkFeature.needsInsetRelayout(true,false,false));
         assertFalse(ChatBookmarkFeature.needsInsetRelayout(false,false,false));
     }
-    @Test public void englishAndKoreanLabels() {
+    @Test public void formatsMessageNumbersWithoutEnglishWordOrder() {
+        assertEquals("Message #881 selected",ChatBookmarkFeature.formatBookmarkNumber("Message #%d selected",881));
+        assertEquals("メッセージ #881 を選択しました",ChatBookmarkFeature.formatBookmarkNumber("メッセージ #%d を選択しました",881));
+        assertEquals("메시지 #881 선택됨",ChatBookmarkFeature.formatBookmarkNumber("메시지 #%d 선택됨",881));
+    }
+        @Test public void englishAndKoreanLabels() {
         assertEquals("Set bookmark", ChatBookmarkFeature.labelForLanguage("en", "Set bookmark", "책갈피 지정"));
         assertEquals("책갈피 지정", ChatBookmarkFeature.labelForLanguage("ko", "Set bookmark", "책갈피 지정"));
         assertEquals("책갈피 지정", ChatBookmarkFeature.labelForLanguage("ko-KR", "Set bookmark", "책갈피 지정"));
