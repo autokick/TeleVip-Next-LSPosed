@@ -86,23 +86,36 @@ public class ChatBookmarkFeatureTest {
         assertEquals(879, ChatBookmarkFeature.stableAnchorId(880,879,false));
         assertEquals(0, ChatBookmarkFeature.stableAnchorId(880,0,true));
     }
-    @Test public void pinnedAlbumRowSurvivesAlternatingSiblingBottomMeasurements() {
-        // Repeated animation/re-measure still references the same bound cells.
+    @Test public void albumPinRemainsValidAcrossViewportThresholds() {
+        // No y-coordinate or visible-cell count is part of the semantic pin.
         assertTrue(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,880,1234L,1234L,
-                1080,1080,2,2));
+                1080,1080,2));
         assertTrue(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,880,1234L,1234L,
-                1080,1080,2,2));
-        // Detached/recycled cells, a new bookmark/group or orientation reflow unlocks.
+                1080,1080,2));
         assertFalse(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,880,1234L,1234L,
-                1080,1080,1,2));
+                1080,1080,0));
         assertFalse(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,880,1234L,4321L,
-                1080,1080,2,2));
+                1080,1080,2));
         assertFalse(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,880,1234L,1234L,
-                1080,1920,2,2));
+                1080,1920,2));
         assertFalse(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,879,1234L,1234L,
-                1080,1080,2,2));
-        assertFalse(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,880,0L,0L,
-                1080,1080,2,2));
+                1080,1080,2));
+    }
+    @Test public void partialAlbumDoesNotShowPrematureDivider() {
+        assertFalse(ChatBookmarkFeature.allPinnedRowCellsAttached(0,2));
+        assertFalse(ChatBookmarkFeature.allPinnedRowCellsAttached(1,2));
+        assertTrue(ChatBookmarkFeature.allPinnedRowCellsAttached(2,2));
+        assertFalse(ChatBookmarkFeature.allPinnedRowCellsAttached(2,0));
+    }
+    @Test public void crossingAlbumViewportEdgeNeverSchedulesAnotherLayout() {
+        assertTrue(ChatBookmarkFeature.needsInsetRelayout(true,true,true));
+        for(int i=0;i<100;i++) {
+            // Alternating fully/partially visible rows are drawing changes,
+            // never another RecyclerView measurement/layout feedback loop.
+            assertFalse(ChatBookmarkFeature.needsInsetRelayout(i%2==0,false,true));
+        }
+        assertTrue(ChatBookmarkFeature.needsInsetRelayout(true,false,false));
+        assertFalse(ChatBookmarkFeature.needsInsetRelayout(false,false,false));
     }
     @Test public void englishAndKoreanLabels() {
         assertEquals("Set bookmark", ChatBookmarkFeature.labelForLanguage("en", "Set bookmark", "책갈피 지정"));
