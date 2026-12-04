@@ -78,7 +78,33 @@ public class ChatBookmarkFeatureTest {
         assertTrue(ChatBookmarkFeature.shouldRenderGroupRow(1,true));
         assertFalse(ChatBookmarkFeature.shouldRenderGroupRow(0,true));
     }
-        @Test public void englishAndKoreanLabels() {
+        @Test public void groupedAlbumUsesOneStableCheckpointAcrossSiblingTiles() {
+        // 880 is an illustrative checkpoint; IDs are never hard-coded in runtime.
+        assertEquals(880, ChatBookmarkFeature.stableAnchorId(880,877,true));
+        assertEquals(880, ChatBookmarkFeature.stableAnchorId(880,879,true));
+        assertEquals(880, ChatBookmarkFeature.stableAnchorId(880,880,true));
+        assertEquals(879, ChatBookmarkFeature.stableAnchorId(880,879,false));
+        assertEquals(0, ChatBookmarkFeature.stableAnchorId(880,0,true));
+    }
+    @Test public void pinnedAlbumRowSurvivesAlternatingSiblingBottomMeasurements() {
+        // Repeated animation/re-measure still references the same bound cells.
+        assertTrue(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,880,1234L,1234L,
+                1080,1080,2,2));
+        assertTrue(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,880,1234L,1234L,
+                1080,1080,2,2));
+        // Detached/recycled cells, a new bookmark/group or orientation reflow unlocks.
+        assertFalse(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,880,1234L,1234L,
+                1080,1080,1,2));
+        assertFalse(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,880,1234L,4321L,
+                1080,1080,2,2));
+        assertFalse(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,880,1234L,1234L,
+                1080,1920,2,2));
+        assertFalse(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,879,1234L,1234L,
+                1080,1080,2,2));
+        assertFalse(ChatBookmarkFeature.shouldKeepPinnedAlbumRow(880,880,0L,0L,
+                1080,1080,2,2));
+    }
+    @Test public void englishAndKoreanLabels() {
         assertEquals("Set bookmark", ChatBookmarkFeature.labelForLanguage("en", "Set bookmark", "책갈피 지정"));
         assertEquals("책갈피 지정", ChatBookmarkFeature.labelForLanguage("ko", "Set bookmark", "책갈피 지정"));
         assertEquals("책갈피 지정", ChatBookmarkFeature.labelForLanguage("ko-KR", "Set bookmark", "책갈피 지정"));

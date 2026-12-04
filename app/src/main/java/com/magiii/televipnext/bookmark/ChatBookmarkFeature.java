@@ -125,6 +125,12 @@ public final class ChatBookmarkFeature {
         long markedGroup;
         boolean groupResolved;
         final Set<View> bottomRow=emptyViews();
+        // Album bottom-row identity must survive decoration-triggered relayouts.
+        // Bind both View and message ID so recycled cells cannot inherit a marker.
+        final Map<View,Integer> pinnedRowIds=new IdentityHashMap<>();
+        int pinnedMark, pinnedWidth;
+        long pinnedGroup;
+        boolean pinnedRowLogged;
         View drawAt;
         long lastRefresh;
         boolean pendingRelayout;
@@ -1064,20 +1070,97 @@ public final class ChatBookmarkFeature {
         // before the saved message ID boundary, only if both sides are loaded.
         return old>0 && next!=Integer.MAX_VALUE?old:0;
     }
+    /** A grouped album is one checkpoint even when different tiles temporarily
+     *  become the lowest child after RecyclerView recomputes decorated insets.
+     */
+    static int stableAnchorId(int savedId, int rowMessageId, boolean grouped) {
+        return grouped && rowMessageId>0 ? savedId : rowMessageId;
+    }
+    static boolean shouldKeepPinnedAlbumRow(int savedId, int pinnedSavedId,
+                                            long groupId, long pinnedGroupId,
+                                            int listWidth, int pinnedListWidth,
+                                            int matchingVisibleCells, int pinnedRowSize) {
+        return savedId>0 && savedId==pinnedSavedId && groupId!=0
+                && groupId==pinnedGroupId && listWidth>0 && listWidth==pinnedListWidth
+                && pinnedRowSize>0 && matchingVisibleCells==pinnedRowSize;
+    }
+    private static boolean pinnedAlbumRowStillVisible(Screen s) {
+        if(s.bottomRow.isEmpty() || s.drawAt==null || !s.bottomRow.contains(s.drawAt))return false;
+        int matching=0;
+        for(View v:s.bottomRow){
+            Integer cachedId=s.pinnedRowIds.get(v);
+            if(cachedId==null || cachedId<=0 || v.getParent()!=s.list
+                    || !v.isAttachedToWindow() || actualBottom(v)<=0
+                    || actualBottom(v)>=s.list.getHeight() || messageId(v)!=cachedId
+                    || groupId(v)!=s.markedGroup)return false;
+            matching++;
+        }
+        return shouldKeepPinnedAlbumRow(s.mark,s.pinnedMark,s.markedGroup,s.pinnedGroup,
+                s.list.getWidth(),s.pinnedWidth,matching,s.bottomRow.size());
+    }
     private static void refreshAnchor(Screen s){
         Boundary b=findBoundary(s);
-        boolean changed=s.visibleAnchor!=b.messageId || !s.bottomRow.equals(b.row);
-        if(s.visibleAnchor!=b.messageId){
-            Log.i(TAG,"ANCHOR present="+(b.messageId>0)+" grouped="+b.grouped);
+        // An album tile's decorated inset can move the relative bottom edges of
+        // sibling cells. Re-selecting by those new edges would trigger another
+        // requestLayout, moving them back on the next frame (the visible jitter).
+        // Keep the previously verified bottom row until its cells leave the view,
+        // are recycled, the bookmarked group changes or list width changes.
+        if(pinnedAlbumRowStillVisible(s)){
+            Boundary pinned=new Boundary();
+            pinned.grouped=true;
+            pinned.drawAt=s.drawAt;
+            pinned.messageId=messageId(s.drawAt);
+            pinned.row.addAll(s.bottomRow);
+            b=pinned;
+            if(!s.pinnedRowLogged){
+                s.pinnedRowLogged=true;
+                trace(Log.INFO,"ALBUM_ROW_STABLE avoiding repeated relayout");
+            }
         }
-        s.visibleAnchor=b.messageId;
+        int anchor=stableAnchorId(s.mark,b.messageId,b.grouped);
+        boolean changed=s.visibleAnchor!=anchor || !s.bottomRow.equals(b.row);
+        if(s.visibleAnchor!=anchor){
+            Log.i(TAG,"ANCHOR present="+(anchor>0)+" grouped="+b.grouped);
+        }
+        s.visibleAnchor=anchor;
         s.drawAt=b.drawAt;
-        s.bottomRow.clear();
-        s.bottomRow.addAll(b.row);
-        if(changed)invalidateCachedInsets(s);
+        // The first pre-draw may occur before the list has a measured width.
+        // Capture the same row's binding once sizing finishes, without requesting
+        // another layout for unchanged decoration.
+        boolean refreshPinnedBinding=b.grouped && s.markedGroup!=0 && !b.row.isEmpty()
+                && (s.pinnedMark!=s.mark || s.pinnedGroup!=s.markedGroup
+                    || s.pinnedWidth!=s.list.getWidth()
+                    || s.pinnedRowIds.size()!=b.row.size());
+        if(changed || refreshPinnedBinding){
+            if(s.pinnedWidth!=s.list.getWidth())s.pinnedRowLogged=false;
+            s.bottomRow.clear();
+            s.bottomRow.addAll(b.row);
+            s.pinnedRowIds.clear();
+            if(b.grouped && s.markedGroup!=0){
+                for(View v:b.row){
+                    int msgId=messageId(v);
+                    if(msgId>0)s.pinnedRowIds.put(v,msgId);
+                }
+                s.pinnedMark=s.mark;
+                s.pinnedGroup=s.markedGroup;
+                s.pinnedWidth=s.list.getWidth();
+            }else{
+                s.pinnedMark=0;
+                s.pinnedGroup=0;
+                s.pinnedWidth=0;
+                s.pinnedRowLogged=false;
+            }
+            if(changed)invalidateCachedInsets(s);
+        }
     }
     private static void save(Screen s,int id){
         if(!isEnabled())return;
+        // Changing the saved checkpoint invalidates the old album row identity.
+        s.pinnedMark=0;
+        s.pinnedGroup=0;
+        s.pinnedWidth=0;
+        s.pinnedRowIds.clear();
+        s.pinnedRowLogged=false;
         s.mark=id;
         s.markedGroup=0;
         s.groupResolved=false;
