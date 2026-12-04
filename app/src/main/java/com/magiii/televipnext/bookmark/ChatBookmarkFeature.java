@@ -780,24 +780,79 @@ public final class ChatBookmarkFeature {
         }catch(Throwable ignored){}
         return null;
     }
-    private static Bundle chatArguments(Object chat){
-        try{
-            Method m=chat.getClass().getMethod("getArguments");
-            Object b=m.invoke(chat);return b instanceof Bundle?(Bundle)b:null;
-        }catch(Throwable ignored){return null;}
+    /** Accept both Bundle.putInt and Bundle.putLong keys. Telegram's obfuscated
+     *  ChatActivity arguments are not guaranteed to store every ID as a Long.
+     */
+    static long numericId(Object raw) {
+        return raw instanceof Long || raw instanceof Integer
+                ? ((Number) raw).longValue() : 0L;
     }
-    private static long dialogFromArguments(Object chat){
-        Bundle b=chatArguments(chat);if(b==null)return 0;
-        long chatId=b.getLong("chat_id",0);if(chatId!=0)return -Math.abs(chatId);
-        long userId=b.getLong("user_id",0);if(userId!=0)return userId;
-        return b.getLong("dialog_id",0);
+    private static long bundleId(Bundle args, String key) {
+        if (args == null) return 0L;
+        try { return numericId(args.get(key)); }
+        catch (Throwable ignored) { return 0L; }
     }
-    private static long topicFromArguments(Object chat){
-        Bundle b=chatArguments(chat);if(b==null)return 0;
-        for(String key:new String[]{"topic_id","forum_topic_id","thread_id","topicId"}){
-            long id=b.getLong(key,0);if(id!=0)return id;
+    private static boolean hasDialogIdentity(Bundle args) {
+        return bundleId(args,"chat_id") != 0
+                || bundleId(args,"user_id") != 0
+                || bundleId(args,"dialog_id") != 0;
+    }
+
+    /** Look up an argument Bundle by type, not by obfuscated field name.
+     *  In Nekogram 13.4.1 org.telegram.ui.ChatActivity extends md0,
+     *  which owns Bundle field M; getArguments() is not guaranteed to survive R8.
+     */
+    static Field findArgumentsField(Class<?> chatType) {
+        for (Class<?> c=chatType; c!=null; c=c.getSuperclass()) {
+            for (Field f:c.getDeclaredFields()) {
+                if (f.getType() != Bundle.class
+                        || java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                try { f.setAccessible(true); return f; }
+                catch (Throwable ignored) {}
+            }
         }
-        return 0;
+        return null;
+    }
+    private static Bundle chatArguments(Object chat) {
+        if (chat == null) return null;
+        // Prefer the stable public API when present.
+        try {
+            Method getter=chat.getClass().getMethod("getArguments");
+            Object value=getter.invoke(chat);
+            if (value instanceof Bundle && hasDialogIdentity((Bundle)value)) return (Bundle)value;
+        } catch (Throwable ignored) {}
+        // Nekogram R8 changes the method name, but its superclass Bundle field
+        // retains its JVM type. Use that field for the chat's actual arguments.
+        Field field=findArgumentsField(chat.getClass());
+        if (field != null) {
+            try {
+                Object value=field.get(chat);
+                if (value instanceof Bundle && hasDialogIdentity((Bundle)value)) {
+                    trace(Log.INFO,"ARGUMENTS_RESOLVED via=typed-superclass-field");
+                    return (Bundle)value;
+                }
+            } catch (Throwable t) { trace(Log.WARN,"ARGUMENTS_FIELD_READ_FAILED " + t.getClass().getSimpleName()); }
+        }
+        trace(Log.WARN,"ARGUMENTS_UNRESOLVED no identity-bearing Bundle");
+        return null;
+    }
+    private static long dialogFromArguments(Object chat) {
+        Bundle args=chatArguments(chat);
+        if (args == null) return 0L;
+        long chatId=bundleId(args,"chat_id");
+        if (chatId != 0) return chatId == Long.MIN_VALUE ? 0 : -Math.abs(chatId);
+        long userId=bundleId(args,"user_id");
+        if (userId != 0) return userId;
+        return bundleId(args,"dialog_id");
+    }
+    private static long topicFromArguments(Object chat) {
+        Bundle args=chatArguments(chat);
+        if (args == null) return 0L;
+        for (String key:new String[]{"topic_id","forum_topic_id","thread_id","topicId"}) {
+            long id=bundleId(args,key);
+            if (id != 0) return id;
+        }
+        return 0L;
     }
     /** Keep English labels usable for contributors; retain natural Korean on Korean UI. */
     static String labelForLanguage(String language, String english, String korean) {

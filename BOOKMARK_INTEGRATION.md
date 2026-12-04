@@ -24,7 +24,7 @@ Common bookmark controls follow the TeleVip Next language selection in all 42 lo
 ## Scope and limitations
 
 - Currently enabled only on `tw.nekomimi.nekogram`. Forkgram was removed from the bookmark feature because full operation had not been confirmed. TeleVip Next retains independent support for Forkgram in its other features.
-- Reads obfuscated chat/message types via structural inspection, loaded DEX, known mapping fallbacks and on-screen cells. Upstream updates can still break individual hooks.
+- Reads obfuscated chat/message types via structural inspection, loaded DEX, known mapping fallbacks and on-screen cells. Upstream updates can still break individual hooks. For Nekogram 13.4.1, the ChatActivity arguments are stored in a `Bundle` field on an obfuscated superclass (`md0.M`); reflection by type and number-type-aware ID retrieval avoids relying on the renamed `getArguments()` method or obsolete `G6` dialog-field alias.
 - Experimental; verify selection, grouped media, native decoration, jump, and repeat-open behavior on a test account before submitting upstream.
 - Original integration source: `NekoTopicBookmark-20261105/releases/v1.7/src/dev/autokick/nekobookmark/BookmarkModule.java` (local project, not shipped in this repository).
 - No signing keys, personal ADB logs, private backups or built APKs are added to Git.

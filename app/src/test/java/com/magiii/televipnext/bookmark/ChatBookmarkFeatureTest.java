@@ -12,7 +12,25 @@ public class ChatBookmarkFeatureTest {
         assertFalse(ChatBookmarkFeature.supportsPackage("org.telegram.messenger"));
         assertFalse(ChatBookmarkFeature.supportsPackage(null));
     }
-    @Test public void switchDefaultIsDisabled() {
+    @Test public void numericIdHandlesRealBundleNumberTypes() {
+        assertEquals(123L, ChatBookmarkFeature.numericId(Integer.valueOf(123)));
+        assertEquals(2147483648L, ChatBookmarkFeature.numericId(Long.valueOf(2147483648L)));
+        assertEquals(-123L, ChatBookmarkFeature.numericId(Integer.valueOf(-123)));
+        assertEquals(0L, ChatBookmarkFeature.numericId(null));
+        assertEquals(0L, ChatBookmarkFeature.numericId("123"));
+        assertEquals(0L, ChatBookmarkFeature.numericId(Double.valueOf(123.5)));
+    }
+    private static class ObfuscatedFragment {
+        @SuppressWarnings("unused") private android.os.Bundle M;
+    }
+    private static class ObfuscatedChat extends ObfuscatedFragment {}
+    @Test public void inheritedBundleCanBeFoundWithoutPublicGetter() {
+        java.lang.reflect.Field found = ChatBookmarkFeature.findArgumentsField(ObfuscatedChat.class);
+        assertTrue(found != null);
+        assertEquals("M", found.getName());
+        assertEquals(android.os.Bundle.class, found.getType());
+    }
+        @Test public void switchDefaultIsDisabled() {
         // ConfigPreferences returns false until a setting is explicitly written.
         assertFalse(com.magiii.televipnext.Configs.ConfigPreferences.getBoolean(
                 com.magiii.televipnext.language.Keys.ChatBookmarks));
