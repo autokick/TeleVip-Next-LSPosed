@@ -45,6 +45,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Opt-in, independently installable developer build. Never changes release package ID.
+            if (project.hasProperty('bookmarkTest')) {
+                applicationIdSuffix ".bookmarktest"
+                versionNameSuffix "-bookmarktest"
+            }
+        }
         release {
             if (hasReleaseSigning) {
                 signingConfig signingConfigs.release
