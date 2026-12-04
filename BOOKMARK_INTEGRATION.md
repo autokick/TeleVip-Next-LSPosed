@@ -6,6 +6,12 @@ This branch integrates an existing standalone Nekogram LSPosed bookmark module i
 
 Some clients occasionally reopen a conversation at the wrong scroll position. Bookmarking the last processed message and jumping back makes it easier to resume reviewing a chat, including lengthy media conversations.
 
+## Client adapter architecture for upstream contributors
+
+**Only Nekogram is enabled.** The public `BookmarkClientAdapter` contract isolates host-specific chat discovery, identity resolution and jump calling conventions from the shared `ChatBookmarkFeature` UI, message auto-mapping, touch selection, album border and pinned-row layout. `BookmarkClientBinding` is the immutable set of resolved Java reflection symbols. `NekogramBookmarkAdapter` contains the previously working strict structural heuristics and Bundle fallbacks, moved without changing their matching logic. `BookmarkClientRegistry` is the sole explicit allowlist; it currently registers only `tw.nekomimi.nekogram`. The bookmark switch in `ConfigManager` and the package-ready hook both query that registry.
+
+To support a new client later: implement `BookmarkClientAdapter` for that client, validate host class and argument/jump signatures against its actual APK, add all required picker/album/jump tests, and **then** register it in `BookmarkClientRegistry`. A client being listed in TeleVip Next's general `ClientManager` does not automatically enable this feature. Forkgram remains unregistered and untested. No Nekogram R8 alias is shared with the other adapters. The unchanged 42-locale strings and local bookmark data format remain in the common feature.
+
 ## Setting and activation
 
 **TeleVip Next > Messages > Chat Bookmarks** appears on Nekogram only. It is **OFF by default**. The structural hooks register at package-ready (as in the proven standalone module). ON enables their UI and behavior after target preferences load, and a restart is recommended to show the toolbar reliably. Turning it off immediately hides the existing toolbar and disables drawing/selection; restarting the client leaves the lightweight hooks present but inactive while OFF. Existing per-chat bookmarks are preserved. All 42 locale dictionaries now translate the setting, in-chat controls, confirmation dialog title/body/choices, deletion dialog, success toast and error notices. Message IDs use translated format templates rather than English word-order concatenation.

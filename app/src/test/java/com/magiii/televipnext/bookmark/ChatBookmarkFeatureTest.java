@@ -13,19 +13,19 @@ public class ChatBookmarkFeatureTest {
         assertFalse(ChatBookmarkFeature.supportsPackage(null));
     }
     @Test public void numericIdHandlesRealBundleNumberTypes() {
-        assertEquals(123L, ChatBookmarkFeature.numericId(Integer.valueOf(123)));
-        assertEquals(2147483648L, ChatBookmarkFeature.numericId(Long.valueOf(2147483648L)));
-        assertEquals(-123L, ChatBookmarkFeature.numericId(Integer.valueOf(-123)));
-        assertEquals(0L, ChatBookmarkFeature.numericId(null));
-        assertEquals(0L, ChatBookmarkFeature.numericId("123"));
-        assertEquals(0L, ChatBookmarkFeature.numericId(Double.valueOf(123.5)));
+        assertEquals(123L, NekogramBookmarkAdapter.numericId(Integer.valueOf(123)));
+        assertEquals(2147483648L, NekogramBookmarkAdapter.numericId(Long.valueOf(2147483648L)));
+        assertEquals(-123L, NekogramBookmarkAdapter.numericId(Integer.valueOf(-123)));
+        assertEquals(0L, NekogramBookmarkAdapter.numericId(null));
+        assertEquals(0L, NekogramBookmarkAdapter.numericId("123"));
+        assertEquals(0L, NekogramBookmarkAdapter.numericId(Double.valueOf(123.5)));
     }
     private static class ObfuscatedFragment {
         @SuppressWarnings("unused") private android.os.Bundle M;
     }
     private static class ObfuscatedChat extends ObfuscatedFragment {}
     @Test public void inheritedBundleCanBeFoundWithoutPublicGetter() {
-        java.lang.reflect.Field found = ChatBookmarkFeature.findArgumentsField(ObfuscatedChat.class);
+        java.lang.reflect.Field found = NekogramBookmarkAdapter.findArgumentsField(ObfuscatedChat.class);
         assertTrue(found != null);
         assertEquals("M", found.getName());
         assertEquals(android.os.Bundle.class, found.getType());

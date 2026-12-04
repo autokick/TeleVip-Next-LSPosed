@@ -32,7 +32,7 @@ public final class HookEntry {
         Utils.classLoader = classLoader;
         Utils.pkgName = packageName;
         Utils.sourceDir = appInfo != null ? appInfo.sourceDir : null;
-        if ("tw.nekomimi.nekogram".equals(packageName)) {
+        if (ChatBookmarkFeature.supportsPackage(packageName)) {
             com.magiii.televipnext.xposed.XposedCompat.log(
                     android.util.Log.INFO, "TeleVipBookmark",
                     "HOOK_ENTRY reached backend=" + (com.magiii.televipnext.xposed.XposedCompat.getBackend() != null)

@@ -47,7 +47,7 @@ import java.util.Set;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-/** Local-only Nekogram chat reading checkpoints. */
+/** Shared local chat bookmarks; host discovery is in BookmarkClientAdapter. */
 public final class ChatBookmarkFeature {
     private static final String TAG = "TeleVipBookmark";
 
@@ -61,7 +61,6 @@ public final class ChatBookmarkFeature {
     private static void traceFailure(String message, Throwable error) {
         XposedCompat.log(Log.ERROR, TAG, message, error);
     }
-    private static final String NEKOGRAM = "tw.nekomimi.nekogram";
     private static final Map<Object, Screen> SCREENS = Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile Screen current;
     private static volatile boolean initialized;
@@ -100,8 +99,10 @@ public final class ChatBookmarkFeature {
     private static Field rawMessageField, rawIdField, rawRealIdField, rawGroupedField;
     private static volatile boolean mappingReady, mappingWarned, discoveryFailed;
     private static volatile boolean albumMetadataWarned;
-    private static Method getterA, getterB, getId, getGroupId, getGroupPosition, jump;
-    private static Field listField, dialogField, topicField, accountField, albumField, positionFlagsField, messagesField;
+    private static Method getterA, getterB, getId, getGroupId, getGroupPosition;
+    private static Field albumField, positionFlagsField, messagesField;
+    private static BookmarkClientAdapter activeAdapter;
+    private static BookmarkClientBinding activeBinding;
     private static final Paint P = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final int GAP_DP = 39;
 
@@ -145,8 +146,8 @@ public final class ChatBookmarkFeature {
             this.groupResolved=this.markedGroup!=0;
         }
     }
-    static boolean supportsPackage(String packageName) {
-        return NEKOGRAM.equals(packageName);
+    public static boolean supportsPackage(String packageName) {
+        return BookmarkClientRegistry.supportsPackage(packageName);
     }
 
     private static boolean isEnabled() {
@@ -195,17 +196,18 @@ public final class ChatBookmarkFeature {
                 +" backend=ready preferencesReady="+ConfigPreferences.isInitialized());
         try {
             Class<?> recycler=Class.forName("androidx.recyclerview.widget.RecyclerView",false,cl);
-            Class<?> chat=findChatClass(cl,recycler);
+            BookmarkClientAdapter adapter=BookmarkClientRegistry.find(packageName);
+            if(adapter==null)return;
+            // Preserve the last verified Nekogram initialization ordering:
+            // locate the chat class first, run TeleVip's message mapper, then
+            // resolve client-specific chat fields and jump signatures.
+            Class<?> chat=adapter.findChatClass(cl,recycler);
             if(chat==null)throw new ClassNotFoundException("Chat fragment not found by stable view methods");
-            // No obfuscated class name is allowed to block screen attachment.
             boolean mapped=resolveMessageMapping(cl);
-            listField=findChatListField(chat,recycler);
-            dialogField=findLongField(chat,"G6","e7");
-            topicField=findLongField(chat,"P4","l5");
-            accountField=findAccountField(chat);
-            jump=findJumpMethod(chat);
-            Method create=findCreateViewMethod(chat);
-            if(listField==null || create==null)throw new IllegalStateException("chat list/createView unresolved");
+            BookmarkClientBinding binding=adapter.bind(chat,recycler);
+            activeAdapter=adapter;
+            activeBinding=binding;
+            Method create=binding.createViewMethod;
             XposedCompat.hookMethod(create, new BaseMethodHook() {
                 @Override protected void afterMethod(MethodHookParam param) {
                     if(param.hasThrowable())return;
@@ -213,9 +215,9 @@ public final class ChatBookmarkFeature {
                     catch(Throwable t){traceFailure("ATTACH_FAILED",t);}
                 }
             });
-            trace(Log.INFO,"SCREEN_HOOK="+create.getName()+" list="+listField.getName()+
-                " dialog="+(dialogField==null?"?":dialogField.getName())+
-                " topic="+(topicField==null?"?":topicField.getName())+
+            trace(Log.INFO,"SCREEN_HOOK="+create.getName()+" list="+binding.listField.getName()+
+                " dialog="+(binding.dialogField==null?"?":binding.dialogField.getName())+
+                " topic="+(binding.topicField==null?"?":binding.topicField.getName())+
                 " mapped="+mapped);
             // The RecyclerView cache getter is obfuscated separately on each update.
             // Discover by Java method signature rather than Z/b0 or its params class.
@@ -269,115 +271,10 @@ public final class ChatBookmarkFeature {
             trace(Log.INFO,"READY host=TeleVipNext hooks="+(measureDecor==null?2:3));
         }catch(Throwable t){traceFailure("INIT_FAILED",t);}
     }
+    /** Shared typed-field lookup is also needed for message/album mappings. */
     private static Field fieldIf(Class<?> c,String name,Class<?> type){
         try{Field f=c.getDeclaredField(name);if(f.getType()!=type)return null;f.setAccessible(true);return f;}
         catch(Throwable ignored){return null;}
-    }
-    private static Field findLongField(Class<?> c,String... names){
-        for(String n:names){Field f=fieldIf(c,n,long.class);if(f!=null)return f;}
-        Log.w(TAG,"LONG_FIELD_UNRESOLVED "+java.util.Arrays.toString(names));return null;
-    }
-    private static Field findAccountField(Class<?> c){
-        for(Class<?> x=c;x!=null;x=x.getSuperclass()){
-            Field f=fieldIf(x,"currentAccount",int.class);
-            if(f!=null)return f;
-            f=fieldIf(x,"n",int.class);
-            if(f!=null)return f;
-        }
-        return null;
-    }
-    private static Field findChatListField(Class<?> chat,Class<?> recycler){
-        Field candidate=null;
-        for(Field f:chat.getDeclaredFields()){
-            if(!recycler.isAssignableFrom(f.getType()))continue;
-            f.setAccessible(true);
-            if("r1".equals(f.getName()) || "h1".equals(f.getName()))return f;
-            if(candidate==null)candidate=f;
-        }
-        return candidate;
-    }
-    private static Method findCreateViewMethod(Class<?> chat){
-        Method fallback=null;
-        for(Method m:chat.getDeclaredMethods()){
-            Class<?>[] args=m.getParameterTypes();
-            if(args.length==1 && args[0]==Context.class && View.class.isAssignableFrom(m.getReturnType())){
-                m.setAccessible(true);
-                if("createView".equals(m.getName()))return m;
-                if("t0".equals(m.getName()) || "v0".equals(m.getName()))fallback=m;
-                else if(fallback==null)fallback=m;
-            }
-        }
-        return fallback;
-    }
-    private static Method findJumpMethod(Class<?> chat){
-        for(Method m:chat.getDeclaredMethods()){
-            if(m.getReturnType()!=void.class)continue;
-            Class<?>[] a=m.getParameterTypes();
-            if(a.length!=6 || a[0]!=int.class || a[1]!=int.class)continue;
-            // Support both known Nekogram scroll-to-message signatures.
-            boolean classic=a[2]==int.class && a[3]==int.class && a[4]==boolean.class && a[5]==boolean.class;
-            boolean fork=a[2]==boolean.class && a[3]==int.class && a[4]==boolean.class && a[5]==int.class;
-            if(classic || fork){m.setAccessible(true);return m;}
-        }
-        Log.w(TAG,"JUMP_METHOD_UNRESOLVED");return null;
-    }
-    private static boolean isRealChatClass(Class<?> c,Class<?> recycler){
-        // A profile fragment also contains RecyclerView + createView. Those two
-        // properties alone are NOT enough to identify a ChatActivity.
-        if(c==null || findCreateViewMethod(c)==null || findChatListField(c,recycler)==null)return false;
-        int longFields=0,lists=0,fullFields=0;
-        for(Field f:c.getDeclaredFields()){
-            if(f.getType()==long.class)longFields++;
-            if(List.class.isAssignableFrom(f.getType()))lists++;
-            fullFields++;
-        }
-        return fullFields>=140 && longFields>=3 && lists>=3;
-    }
-    private static Class<?> findChatClass(ClassLoader cl,Class<?> recycler){
-        // First validate known aliases, then search with a STRICT structural signature.
-        for(String name:new String[]{"org.telegram.ui.ChatActivity"}){
-            try{
-                Class<?> c=Class.forName(name,false,cl);
-                if(isRealChatClass(c,recycler)){
-                    Log.i(TAG,"CHAT_CLASS="+c.getName()+" via=verified-known fields="+c.getDeclaredFields().length);
-                    return c;
-                }
-            }catch(Throwable ignored){}
-        }
-        return discoverChatClassFromDex(cl,recycler);
-    }
-    private static Class<?> discoverChatClassFromDex(ClassLoader cl,Class<?> recycler){
-        long began=SystemClock.uptimeMillis();int seen=0,tested=0;
-        try{
-            Class<?> baseDex=Class.forName("dalvik.system.BaseDexClassLoader");
-            Field pathField=baseDex.getDeclaredField("pathList");pathField.setAccessible(true);
-            Object pathList=pathField.get(cl);
-            Field elementsField=pathList.getClass().getDeclaredField("dexElements");elementsField.setAccessible(true);
-            Object[] elements=(Object[])elementsField.get(pathList);
-            Set<String> visited=new java.util.HashSet<>();
-            for(Object element:elements){
-                Field dexField=element.getClass().getDeclaredField("dexFile");dexField.setAccessible(true);
-                Object df=dexField.get(element);if(df==null)continue;
-                Method entries=df.getClass().getDeclaredMethod("entries");entries.setAccessible(true);
-                Enumeration<?> names=(Enumeration<?>)entries.invoke(df);
-                while(names.hasMoreElements()){
-                    String name=String.valueOf(names.nextElement());seen++;
-                    if(!name.startsWith("org.telegram.ui.") || name.indexOf('$')>=0 || !visited.add(name))continue;
-                    try{
-                        Class<?> c=Class.forName(name,false,cl);
-                        if(c.getDeclaredFields().length<140)continue;
-                        tested++;
-                        if(!isRealChatClass(c,recycler))continue;
-                        Log.i(TAG,"CHAT_CLASS="+name+" via=verified-dex scanned="+seen+" candidates="+tested+
-                            " ms="+(SystemClock.uptimeMillis()-began));
-                        return c;
-                    }catch(Throwable ignored){}
-                }
-            }
-        }catch(Throwable t){Log.w(TAG,"CHAT_DEX_DISCOVERY_UNAVAILABLE "+t.getClass().getSimpleName());}
-        Log.w(TAG,"CHAT_DEX_DISCOVERY_NO_MATCH scanned="+seen+" candidates="+tested+
-            " ms="+(SystemClock.uptimeMillis()-began));
-        return null;
     }
     private static Method findDecorMethod(Class<?> recycler){
         for(Method m:recycler.getDeclaredMethods()){
@@ -854,7 +751,6 @@ public final class ChatBookmarkFeature {
         });
     }
     private static int dp(Context c,float x){return (int)(x*c.getResources().getDisplayMetrics().density+0.5f);}
-    private static long num(Object o,Field f){try{return f==null?0:((Number)f.get(o)).longValue();}catch(Throwable t){return 0;}}
     private static int messageId(View v){
         try {
             return idOf(messageObject(v));
@@ -871,7 +767,7 @@ public final class ChatBookmarkFeature {
     private static FrameLayout host(Object returned,Object chat){
         if(returned instanceof FrameLayout)return (FrameLayout)returned;
         try{
-            Object list=listField.get(chat);
+            Object list=activeBinding.listField.get(chat);
             if(list instanceof View){
                 FrameLayout selected=null;
                 for(ViewParent parent=((View)list).getParent();parent instanceof View;parent=((View)parent).getParent()){
@@ -888,80 +784,6 @@ public final class ChatBookmarkFeature {
             }
         }catch(Throwable ignored){}
         return null;
-    }
-    /** Accept both Bundle.putInt and Bundle.putLong keys. Telegram's obfuscated
-     *  ChatActivity arguments are not guaranteed to store every ID as a Long.
-     */
-    static long numericId(Object raw) {
-        return raw instanceof Long || raw instanceof Integer
-                ? ((Number) raw).longValue() : 0L;
-    }
-    private static long bundleId(Bundle args, String key) {
-        if (args == null) return 0L;
-        try { return numericId(args.get(key)); }
-        catch (Throwable ignored) { return 0L; }
-    }
-    private static boolean hasDialogIdentity(Bundle args) {
-        return bundleId(args,"chat_id") != 0
-                || bundleId(args,"user_id") != 0
-                || bundleId(args,"dialog_id") != 0;
-    }
-
-    /** Look up an argument Bundle by type, not by obfuscated field name.
-     *  In Nekogram 13.4.1 org.telegram.ui.ChatActivity extends md0,
-     *  which owns Bundle field M; getArguments() is not guaranteed to survive R8.
-     */
-    static Field findArgumentsField(Class<?> chatType) {
-        for (Class<?> c=chatType; c!=null; c=c.getSuperclass()) {
-            for (Field f:c.getDeclaredFields()) {
-                if (f.getType() != Bundle.class
-                        || java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
-                try { f.setAccessible(true); return f; }
-                catch (Throwable ignored) {}
-            }
-        }
-        return null;
-    }
-    private static Bundle chatArguments(Object chat) {
-        if (chat == null) return null;
-        // Prefer the stable public API when present.
-        try {
-            Method getter=chat.getClass().getMethod("getArguments");
-            Object value=getter.invoke(chat);
-            if (value instanceof Bundle && hasDialogIdentity((Bundle)value)) return (Bundle)value;
-        } catch (Throwable ignored) {}
-        // Nekogram R8 changes the method name, but its superclass Bundle field
-        // retains its JVM type. Use that field for the chat's actual arguments.
-        Field field=findArgumentsField(chat.getClass());
-        if (field != null) {
-            try {
-                Object value=field.get(chat);
-                if (value instanceof Bundle && hasDialogIdentity((Bundle)value)) {
-                    trace(Log.INFO,"ARGUMENTS_RESOLVED via=typed-superclass-field");
-                    return (Bundle)value;
-                }
-            } catch (Throwable t) { trace(Log.WARN,"ARGUMENTS_FIELD_READ_FAILED " + t.getClass().getSimpleName()); }
-        }
-        trace(Log.WARN,"ARGUMENTS_UNRESOLVED no identity-bearing Bundle");
-        return null;
-    }
-    private static long dialogFromArguments(Object chat) {
-        Bundle args=chatArguments(chat);
-        if (args == null) return 0L;
-        long chatId=bundleId(args,"chat_id");
-        if (chatId != 0) return chatId == Long.MIN_VALUE ? 0 : -Math.abs(chatId);
-        long userId=bundleId(args,"user_id");
-        if (userId != 0) return userId;
-        return bundleId(args,"dialog_id");
-    }
-    private static long topicFromArguments(Object chat) {
-        Bundle args=chatArguments(chat);
-        if (args == null) return 0L;
-        for (String key:new String[]{"topic_id","forum_topic_id","thread_id","topicId"}) {
-            long id=bundleId(args,key);
-            if (id != 0) return id;
-        }
-        return 0L;
     }
     /** Keep English labels usable for contributors; retain natural Korean on Korean UI. */
     static String labelForLanguage(String language, String english, String korean) {
@@ -1034,7 +856,7 @@ public final class ChatBookmarkFeature {
             return;
         }
         trace(Log.INFO,"ATTACH_START feature enabled");
-        ViewGroup list=(ViewGroup)listField.get(chat);
+        ViewGroup list=(ViewGroup)activeBinding.listField.get(chat);
         if(list!=null)discoverFromVisible(list);
         FrameLayout host=host(returned,chat);
         if(list==null || host==null){trace(Log.WARN,"ATTACH_SKIPPED no list/host");return;}
@@ -1042,12 +864,10 @@ public final class ChatBookmarkFeature {
         if(activity==null){trace(Log.WARN,"ATTACH_SKIPPED no activity");return;}
         Screen old=SCREENS.get(chat);
         if(old!=null && old.host==host){current=old;return;}
-        long dialogId=num(chat,dialogField);
-        if(dialogId==0)dialogId=dialogFromArguments(chat);
+        long dialogId=activeAdapter.dialogId(chat,activeBinding);
         if(dialogId==0){trace(Log.WARN,"ATTACH_SKIPPED unresolved dialog id; refusing cross-chat bookmark collision");return;}
-        long topic=num(chat,topicField);
-        if(topic==0)topic=topicFromArguments(chat);
-        String key=num(chat,accountField)+"/"+dialogId+"/"+topic;
+        long topic=activeAdapter.topicId(chat,activeBinding);
+        String key=activeAdapter.accountId(chat,activeBinding)+"/"+dialogId+"/"+topic;
         Screen s=new Screen(chat,activity,list,host,key);
         SCREENS.put(chat,s);current=s;
         LinearLayout bar=new LinearLayout(s.context);
@@ -1068,10 +888,7 @@ public final class ChatBookmarkFeature {
             if(!isEnabled())return;
             if(s.mark<=0){toast(s,label("No bookmark saved", "책갈피가 없음"));return;}
             try {
-                if(jump==null)throw new NoSuchMethodException("scrollToMessage method not resolved");
-                Class<?>[] p=jump.getParameterTypes();
-                if(p[2]==boolean.class)jump.invoke(s.chat,s.mark,0,false,0,true,0);
-                else jump.invoke(s.chat,s.mark,0,0,0,false,true);
+                activeAdapter.jumpToMessage(s.chat,activeBinding,s.mark);
                 Log.i(TAG,"JUMP requested");
             }catch(Throwable t){Log.e(TAG,"JUMP_FAILED",t);toast(s,label("Jump failed: check logs", "이동 실패: 로그 확인"));}
         });

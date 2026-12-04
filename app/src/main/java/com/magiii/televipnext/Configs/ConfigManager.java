@@ -1,5 +1,6 @@
 package com.magiii.televipnext.Configs;
 
+import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.bookmark.ChatBookmarkFeature;
 import com.magiii.televipnext.Clients.Telegraph;
@@ -270,9 +271,10 @@ public class ConfigManager {
         saveEditsHistory = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.SaveEditsHistory, ConfigPreferences.getBoolean(Keys.SaveEditsHistory), SaveEditsHistory::init));
         items.add(saveEditsHistory);
 
-        // Bookmark is Nekogram-only until other clients have verified end-to-end tests.
+        // Only explicitly registered and verified bookmark adapters get this switch.
+        // The rest of TeleVip's client support is unaffected by this allowlist.
         chatBookmarks = null;
-        if (ClientManager.is(ClientManager.Client.Nekogram)) {
+        if (ChatBookmarkFeature.supportsPackage(Utils.pkgName)) {
             chatBookmarks = new ConfigItem(ConfigItem.SWITCH, Keys.ChatBookmarks, true,
                     ConfigPreferences.getBoolean(Keys.ChatBookmarks), ChatBookmarkFeature::onSettingChanged);
             items.add(chatBookmarks);
