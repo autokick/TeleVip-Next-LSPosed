@@ -32,6 +32,8 @@
   "CalendarDesc": "Sohbet başlıklarında ve zaman damgalarında Hicri veya Pers takvimi tarihlerini gösterir",
   "Cancel": "İptal",
   "ChangesTab": "Değişiklikler",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Güncellemeleri Denetle",
   "CheckForUpdatesDesc": "Mevcut sürüm: %s",
   "ClearAction": "Temizle",

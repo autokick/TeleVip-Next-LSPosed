@@ -32,6 +32,8 @@
   "CalendarDesc": "Wyświetla daty według hidżry lub kalendarza perskiego w nagłówkach czatów i znacznikach czasu",
   "Cancel": "Anuluj",
   "ChangesTab": "Zmiany",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Sprawdź aktualizacje",
   "CheckForUpdatesDesc": "Bieżąca wersja: %s",
   "ClearAction": "Wyczyść",

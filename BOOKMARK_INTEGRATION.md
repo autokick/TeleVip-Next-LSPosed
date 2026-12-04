@@ -6,9 +6,13 @@ This branch integrates an existing standalone Nekogram/Forkgram LSPosed bookmark
 
 Some clients occasionally reopen a conversation at the wrong scroll position. Bookmarking the last processed message and jumping back makes it easier to resume reviewing a chat, including lengthy media conversations.
 
+## Setting and activation
+
+**TeleVip Next > Messages > Chat Bookmarks** appears on Nekogram/Forkgram only. It is **OFF by default**. Turning it on registers the bookmark hooks and displays a restart-required prompt. Turning it off immediately hides the existing toolbar and disables drawing/selection; restarting the client completely removes the hooks. Existing per-chat bookmarks are preserved. All 42 locale dictionaries include this setting; Korean has a native Korean string and other languages use an English fallback.
+
 ## Usage
 
-In a Nekogram or Forkgram conversation:
+After enabling Chat Bookmarks and restarting Nekogram or Forkgram, open a conversation:
 
 1. Tap **Set bookmark** and then tap a message. Scrolling remains available while choosing.
 2. Confirm **Mark forwarded**. A local progress divider appears below the selected message when visible.

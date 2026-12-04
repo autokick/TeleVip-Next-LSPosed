@@ -32,6 +32,8 @@
   "CalendarDesc": "அரட்டை தலைப்புகள் மற்றும் நேர முத்திரைகளில் ஹிஜ்ரி அல்லது பாரசீக தேதிகளைக் காட்டும்",
   "Cancel": "ரத்து செய்",
   "ChangesTab": "மாற்றங்கள்",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "புதுப்பிப்புகளைச் சோதி",
   "CheckForUpdatesDesc": "தற்போதைய பதிப்பு: %s",
   "ClearAction": "அழி",

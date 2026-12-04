@@ -32,6 +32,8 @@
   "CalendarDesc": "チャットのヘッダーとタイムスタンプにヒジュラ暦またはペルシャ暦の日付を表示します",
   "Cancel": "キャンセル",
   "ChangesTab": "変更",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "アップデートを確認",
   "CheckForUpdatesDesc": "現在のバージョン: %s",
   "ClearAction": "消去",

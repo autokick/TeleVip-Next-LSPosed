@@ -32,6 +32,8 @@
   "CalendarDesc": "చాట్ హెడర్‌లు మరియు టైమ్‌స్టాంప్‌లలో హిజ్రీ లేదా పర్షియన్ తేదీలను చూపిస్తుంది",
   "Cancel": "రద్దు చేయండి",
   "ChangesTab": "మార్పులు",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "అప్‌డేట్‌లను చెక్ చేయండి",
   "CheckForUpdatesDesc": "ప్రస్తుత వెర్షన్: %s",
   "ClearAction": "క్లియర్ చేయండి",

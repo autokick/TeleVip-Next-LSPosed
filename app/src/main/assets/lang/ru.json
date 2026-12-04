@@ -32,6 +32,8 @@
   "CalendarDesc": "Показывать даты по Хиджре или персидскому календарю в заголовках и метках времени",
   "Cancel": "Отмена",
   "ChangesTab": "Изменения",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Проверить обновления",
   "CheckForUpdatesDesc": "Текущая версия: %s",
   "ClearAction": "Очистить",

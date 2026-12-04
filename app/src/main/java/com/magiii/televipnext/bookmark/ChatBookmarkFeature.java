@@ -25,6 +25,9 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import com.magiii.televipnext.Configs.ConfigPreferences;
+import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.xposed.XposedCompat;
 import com.magiii.televipnext.language.Translator;
@@ -96,6 +99,7 @@ public final class ChatBookmarkFeature {
         final SharedPreferences prefs;
         final String key;
         TextView status;
+        LinearLayout toolbar;
         FrameLayout chooser;
         Object touchObserver;
         Method removeTouchObserver;
@@ -120,12 +124,42 @@ public final class ChatBookmarkFeature {
             this.groupResolved=this.markedGroup!=0;
         }
     }
+    static boolean supportsPackage(String packageName) {
+        return NEKOGRAM.equals(packageName) || FORKGRAM.equals(packageName);
+    }
+
+    private static boolean isEnabled() {
+        return ConfigPreferences.getBoolean(Keys.ChatBookmarks);
+    }
+
+    /** Invoked by TeleVip Next's existing message-setting switch.
+     *  OFF suppresses live UI immediately; full hook removal occurs at app restart.
+     */
+    public static void onSettingChanged() {
+        boolean enabled = isEnabled();
+        if (enabled) install(Utils.pkgName, Utils.classLoader);
+        List<Screen> screens;
+        synchronized (SCREENS) { screens = new ArrayList<>(SCREENS.values()); }
+        for (Screen screen : screens) {
+            if (screen == null) continue;
+            try {
+                if (!enabled && screen.chooser != null) endChoosing(screen);
+                if (screen.toolbar != null) screen.toolbar.setVisibility(enabled ? View.VISIBLE : View.GONE);
+                if (screen.list.isAttachedToWindow()) {
+                    invalidateCachedInsets(screen);
+                    screen.list.invalidate();
+                }
+            } catch (Throwable t) { Log.w(TAG, "SETTINGS_UI_SYNC_FAILED", t); }
+        }
+        Log.i(TAG, "BOOKMARK_ENABLED=" + enabled + " (restart recommended)");
+    }
+
     /** Initialize only for clients that use the tested Nekogram/Forkgram chat layout.
      *  Invoked through TeleVip Next's shared Xposed backend (API 93 or 101/102).
      *  Bookmark data stays in the target client's existing local preferences.
      */
     public static void install(String packageName, ClassLoader cl) {
-        if(!NEKOGRAM.equals(packageName) && !FORKGRAM.equals(packageName))return;
+        if(!supportsPackage(packageName) || !isEnabled() || cl==null)return;
         if(initialized)return;
         activeTarget=packageName;
         try {
@@ -635,8 +669,16 @@ public final class ChatBookmarkFeature {
      *  Detect when the app has recomputed the native rectangle to avoid double-addition.
      */
     private static void applyNativeDecoration(Screen sc,View v,Rect rect,boolean recomputed){
-        int id=messageId(v);
         int gap=dp(sc.context,GAP_DP);
+        if(!isEnabled()) {
+            InsetRecord rec=INSETS.get(v);
+            if(rec!=null) {
+                if(rec.injected && rect.bottom==rec.nativeBottom+gap)rect.bottom=rec.nativeBottom;
+                rec.injected=false;
+            }
+            return;
+        }
+        int id=messageId(v);
         InsetRecord rec=INSETS.get(v);
         if(recomputed){
             rec=new InsetRecord(rect,id,rect.bottom);
@@ -664,6 +706,7 @@ public final class ChatBookmarkFeature {
         if(target && !offsetReported){offsetReported=true;Log.i(TAG,"DECOR_INSET_APPLIED bottom=39dp");}
     }
     private static void drawInMargin(Canvas canvas,Screen s){
+        if(!isEnabled())return;
         View anchor=s.drawAt;
         if(anchor==null || anchor.getParent()!=s.list || !s.bottomRow.contains(anchor))return;
         float low=Float.NEGATIVE_INFINITY;
@@ -780,6 +823,7 @@ public final class ChatBookmarkFeature {
         v.setPadding(dp(c,8),0,dp(c,8),0);return v;
     }
     private static void attach(Object chat,Object returned)throws Exception{
+        if(!isEnabled())return;
         ViewGroup list=(ViewGroup)listField.get(chat);
         if(list!=null)discoverFromVisible(list);
         FrameLayout host=host(returned,chat);
@@ -807,9 +851,11 @@ public final class ChatBookmarkFeature {
         bar.addView(choose);bar.addView(go);bar.addView(status);
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,dp(s.context,40),Gravity.TOP|Gravity.END);
         lp.topMargin=dp(s.context,58);lp.rightMargin=dp(s.context,6);
+        s.toolbar=bar;
         host.addView(bar,lp);bar.bringToFront();
         choose.setOnClickListener(v->startChoosing(s));
         go.setOnClickListener(v->{
+            if(!isEnabled())return;
             if(s.mark<=0){toast(s,label("No bookmark saved", "책갈피가 없음"));return;}
             try {
                 if(jump==null)throw new NoSuchMethodException("scrollToMessage method not resolved");
@@ -820,6 +866,7 @@ public final class ChatBookmarkFeature {
             }catch(Throwable t){Log.e(TAG,"JUMP_FAILED",t);toast(s,label("Jump failed: check logs", "이동 실패: 로그 확인"));}
         });
         status.setOnLongClickListener(v->{
+            if(!isEnabled())return false;
             new AlertDialog.Builder(s.activity).setTitle(label("Remove bookmark", "책갈피 제거"))
                 .setMessage(label("Remove the forwarding checkpoint for this topic?", "이 토픽의 포워딩 완료 지점을 삭제할까요?"))
                 .setNegativeButton(label("Cancel", "취소"),null)
@@ -828,6 +875,7 @@ public final class ChatBookmarkFeature {
         });
         s.list.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
             @Override public boolean onPreDraw(){
+                if(!isEnabled())return true;
                 if(s.list.isAttachedToWindow() && s.host.isAttachedToWindow()) {
                     current=s;
                     if(!mappingReady)discoverFromVisible(s.list);
@@ -865,6 +913,7 @@ public final class ChatBookmarkFeature {
         if(changed)invalidateCachedInsets(s);
     }
     private static void save(Screen s,int id){
+        if(!isEnabled())return;
         s.mark=id;
         s.markedGroup=0;
         s.groupResolved=false;
@@ -879,7 +928,7 @@ public final class ChatBookmarkFeature {
     }
     private static void toast(Screen s,String t){Toast.makeText(s.context,t,Toast.LENGTH_SHORT).show();}
     private static void startChoosing(Screen s){
-        if(s.chooser!=null)return;
+        if(!isEnabled() || s.chooser!=null)return;
         // Only a 48dp toolbar; do not intercept or disable the chat beneath it.
         FrameLayout layer=new FrameLayout(s.context);
         layer.setClickable(true);
@@ -971,7 +1020,7 @@ public final class ChatBookmarkFeature {
         }catch(Throwable t){Log.e(TAG,"CHOOSER_TOUCH_SETUP_FAILED",t);return false;}
     }
     private static boolean pickerTouchEvent(Screen s,MotionEvent event){
-        if(s.chooser==null || event==null)return false;
+        if(!isEnabled() || s.chooser==null || event==null)return false;
         int action=event.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
             s.pickStartX=event.getRawX();s.pickStartY=event.getRawY();

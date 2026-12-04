@@ -32,6 +32,8 @@
   "CalendarDesc": "Toont Hijri- of Perzische datums in chatkopteksten en tijdstempels",
   "Cancel": "Annuleren",
   "ChangesTab": "Wijzigingen",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Controleren op updates",
   "CheckForUpdatesDesc": "Huidige versie: %s",
   "ClearAction": "Wissen",

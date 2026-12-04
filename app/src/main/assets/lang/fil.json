@@ -32,6 +32,8 @@
   "CalendarDesc": "Ipinapakita ang mga petsang Hijri o Persyano sa mga header ng chat at mga timestamp",
   "Cancel": "Kanselahin",
   "ChangesTab": "Mga Pagbabago",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Mag-check ng mga Update",
   "CheckForUpdatesDesc": "Kasalukuyang bersyon: %s",
   "ClearAction": "I-clear",

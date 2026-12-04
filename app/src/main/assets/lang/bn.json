@@ -32,6 +32,8 @@
   "CalendarDesc": "চ্যাট হেডার ও টাইমস্ট্যাম্পে হিজরি বা ফারসি তারিখ দেখায়",
   "Cancel": "বাতিল করুন",
   "ChangesTab": "পরিবর্তন",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "আপডেট চেক করুন",
   "CheckForUpdatesDesc": "বর্তমান সংস্করণ: %s",
   "ClearAction": "পরিষ্কার করুন",

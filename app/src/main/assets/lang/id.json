@@ -32,6 +32,8 @@
   "CalendarDesc": "Tampilkan tanggal Hijriah atau Jalali di tajuk chat dan penanda waktu.",
   "Cancel": "Batal",
   "ChangesTab": "Perubahan",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Periksa Pembaruan",
   "CheckForUpdatesDesc": "Versi saat ini: %s",
   "ClearAction": "Bersihkan",

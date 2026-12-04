@@ -32,6 +32,8 @@
   "CalendarDesc": "Display Hijri or Persian dates in chat headers and timestamps",
   "Cancel": "Cancel",
   "ChangesTab": "Changes",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Check for Updates",
   "CheckForUpdatesDesc": "Current version: %s",
   "ClearAction": "Clear",

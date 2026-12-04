@@ -32,6 +32,8 @@
   "CalendarDesc": "Näyttää hijri- tai persialaisia päivämääriä keskustelujen otsikoissa ja aikaleimoissa",
   "Cancel": "Peruuta",
   "ChangesTab": "Muutokset",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Tarkista päivitykset",
   "CheckForUpdatesDesc": "Nykyinen versio: %s",
   "ClearAction": "Tyhjennä",

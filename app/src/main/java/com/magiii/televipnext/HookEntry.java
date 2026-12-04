@@ -7,7 +7,6 @@ import android.os.Bundle;
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Clients.ClientManager;
-import com.magiii.televipnext.bookmark.ChatBookmarkFeature;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.updater.UpdateManager;
@@ -32,12 +31,6 @@ public final class HookEntry {
         Utils.classLoader = classLoader;
         Utils.pkgName = packageName;
         Utils.sourceDir = appInfo != null ? appInfo.sourceDir : null;
-        // Bookmarks are local to Nekogram/Forkgram and must not block normal TeleVip startup.
-        try {
-            ChatBookmarkFeature.install(packageName, classLoader);
-        } catch (Throwable e) {
-            android.util.Log.e("TeleVipNextBookmark", "Bookmark hook initialization failed", e);
-        }
 
         HMethod.hookMethod(ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY), "onCreate", Bundle.class, new BaseMethodHook() {
             @Override

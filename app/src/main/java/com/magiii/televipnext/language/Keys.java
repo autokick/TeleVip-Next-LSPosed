@@ -28,6 +28,7 @@ public class Keys {
     public static final String ShowDeletedPrivate = "ShowDeletedPrivate";
     public static final String ShowDeletedGroups = "ShowDeletedGroups";
     public static final String ShowDeletedChannels = "ShowDeletedChannels";
+    public static final String ChatBookmarks = "ChatBookmarks";
     public static final String ClearDeletedMessages = "ClearDeletedMessages";
     public static final String ClearDeletedConfirm = "ClearDeletedConfirm";
     public static final String ClearAction = "ClearAction";

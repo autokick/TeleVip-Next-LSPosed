@@ -32,6 +32,8 @@
   "CalendarDesc": "Afișează date Hijri sau persane în antetele conversațiilor și în marcajele de timp",
   "Cancel": "Anulare",
   "ChangesTab": "Modificări",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Caută actualizări",
   "CheckForUpdatesDesc": "Versiunea curentă: %s",
   "ClearAction": "Elimină",

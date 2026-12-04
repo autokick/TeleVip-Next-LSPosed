@@ -32,6 +32,8 @@
   "CalendarDesc": "စကားဝိုင်းခေါင်းစဉ်များနှင့် အချိန်တံဆိပ်များတွင် ဟစ်ဂျရီ သို့မဟုတ် ပါရှား ရက်စွဲများကို ပြသည်",
   "Cancel": "ပယ်ဖျက်",
   "ChangesTab": "ပြောင်းလဲမှုများ",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "မွမ်းမံမှုများ စစ်ဆေးရန်",
   "CheckForUpdatesDesc": "လက်ရှိဗားရှင်း: %s",
   "ClearAction": "ရှင်းလင်း",

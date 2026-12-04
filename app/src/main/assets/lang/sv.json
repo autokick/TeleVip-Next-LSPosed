@@ -32,6 +32,8 @@
   "CalendarDesc": "Visa Hijri- eller persiska datum i chattrubriker och tidsstämplar",
   "Cancel": "Avbryt",
   "ChangesTab": "Ändringar",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Sök efter uppdateringar",
   "CheckForUpdatesDesc": "Aktuell version: %s",
   "ClearAction": "Rensa",

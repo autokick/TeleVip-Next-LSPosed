@@ -32,6 +32,8 @@
   "CalendarDesc": "Zobrazuje data hidžrského nebo perského kalendáře v záhlaví chatů a časových značkách",
   "Cancel": "Zrušit",
   "ChangesTab": "Změny",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Zkontrolovat aktualizace",
   "CheckForUpdatesDesc": "Aktuální verze: %s",
   "ClearAction": "Vymazat",

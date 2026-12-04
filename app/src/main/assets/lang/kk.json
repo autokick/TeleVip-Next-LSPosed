@@ -32,6 +32,8 @@
   "CalendarDesc": "Чат тақырыптарында және уақыт белгілерінде Хиджра немесе Парсы күнтізбесіндегі күндерді көрсетеді",
   "Cancel": "Болдырмау",
   "ChangesTab": "Өзгерістер",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Жаңартуларды тексеру",
   "CheckForUpdatesDesc": "Ағымдағы нұсқа: %s",
   "ClearAction": "Тазалау",

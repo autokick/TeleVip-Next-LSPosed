@@ -32,6 +32,8 @@
   "CalendarDesc": "Zeigt Daten nach Hidschra- oder persischem Kalender in Chat-Kopfzeilen und Zeitstempeln an",
   "Cancel": "Abbrechen",
   "ChangesTab": "Änderungen",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Nach Updates suchen",
   "CheckForUpdatesDesc": "Aktuelle Version: %s",
   "ClearAction": "Entfernen",

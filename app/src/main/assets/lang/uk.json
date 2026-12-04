@@ -32,6 +32,8 @@
   "CalendarDesc": "Показує дати за Хіджрою або перським календарем у заголовках чатів і позначках часу",
   "Cancel": "Скасувати",
   "ChangesTab": "Зміни",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Перевірити оновлення",
   "CheckForUpdatesDesc": "Поточна версія: %s",
   "ClearAction": "Очистити",

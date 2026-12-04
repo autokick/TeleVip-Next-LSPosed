@@ -32,6 +32,8 @@
   "CalendarDesc": "عرض التاريخ الهجري أو الفارسي في العناوين والطوابع الزمنية",
   "Cancel": "إلغاء",
   "ChangesTab": "التغييرات",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "التحقق من التحديثات",
   "CheckForUpdatesDesc": "الإصدار الحالي: %s",
   "ClearAction": "مسح",

@@ -32,6 +32,8 @@
   "CalendarDesc": "Hidzsra vagy perzsa dátumok megjelenítése a chat fejlécekben és időbélyegzőkben",
   "Cancel": "Mégse",
   "ChangesTab": "Változások",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Frissítések keresése",
   "CheckForUpdatesDesc": "Jelenlegi verzió: %s",
   "ClearAction": "Eltávolítás",

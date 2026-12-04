@@ -32,6 +32,8 @@
   "CalendarDesc": "ചാറ്റ് ഹെഡറുകളിലും ടൈംസ്റ്റാമ്പുകളിലും ഹിജ്റ അല്ലെങ്കിൽ പേർഷ്യൻ തീയതികൾ കാണിക്കുന്നു",
   "Cancel": "റദ്ദാക്കുക",
   "ChangesTab": "മാറ്റങ്ങൾ",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "അപ്ഡേറ്റുകൾ പരിശോധിക്കുക",
   "CheckForUpdatesDesc": "നിലവിലെ പതിപ്പ്: %s",
   "ClearAction": "മായ്ക്കുക",

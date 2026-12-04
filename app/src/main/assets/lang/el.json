@@ -32,6 +32,8 @@
   "CalendarDesc": "Εμφανίζει ημερομηνίες Εγίρας ή Περσικού ημερολογίου στις κεφαλίδες συνομιλιών και στις χρονοσημάνσεις",
   "Cancel": "Ακύρωση",
   "ChangesTab": "Αλλαγές",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Έλεγχος για ενημερώσεις",
   "CheckForUpdatesDesc": "Τρέχουσα έκδοση: %s",
   "ClearAction": "Καθαρισμός",

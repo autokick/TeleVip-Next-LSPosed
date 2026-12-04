@@ -32,6 +32,8 @@
   "CalendarDesc": "แสดงวันที่แบบฮิจเราะห์หรือเปอร์เซียในส่วนหัวแชทและการประทับเวลา",
   "Cancel": "ยกเลิก",
   "ChangesTab": "การเปลี่ยนแปลง",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "ตรวจสอบอัปเดต",
   "CheckForUpdatesDesc": "เวอร์ชันปัจจุบัน: %s",
   "ClearAction": "ล้าง",

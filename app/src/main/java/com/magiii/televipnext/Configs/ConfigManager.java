@@ -1,6 +1,7 @@
 package com.magiii.televipnext.Configs;
 
 import com.magiii.televipnext.Clients.ClientManager;
+import com.magiii.televipnext.bookmark.ChatBookmarkFeature;
 import com.magiii.televipnext.Clients.Telegraph;
 import com.magiii.televipnext.features.ui.AlwaysShowDownloads;
 import com.magiii.televipnext.features.ui.AlwaysShowProxy;
@@ -81,6 +82,7 @@ public class ConfigManager {
 
     // Messages
     public static ConfigItem messages;
+    public static ConfigItem chatBookmarks;
     public static ConfigItem showDeletedPrivate;
     public static ConfigItem showDeletedGroups;
     public static ConfigItem showDeletedChannels;
@@ -267,6 +269,16 @@ public class ConfigManager {
 
         saveEditsHistory = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.SaveEditsHistory, ConfigPreferences.getBoolean(Keys.SaveEditsHistory), SaveEditsHistory::init));
         items.add(saveEditsHistory);
+
+        // Experimental local-only chat checkpoint. Unlike a generic Telegram feature,
+        // the current hook supports Nekogram and Forkgram only.
+        chatBookmarks = null;
+        if (ClientManager.is(ClientManager.Client.Nekogram)
+                || ClientManager.is(ClientManager.Client.forkgram)) {
+            chatBookmarks = new ConfigItem(ConfigItem.SWITCH, Keys.ChatBookmarks, true,
+                    ConfigPreferences.getBoolean(Keys.ChatBookmarks), ChatBookmarkFeature::onSettingChanged);
+            items.add(chatBookmarks);
+        }
 
         items.add(shadows);
 

@@ -32,6 +32,8 @@
   "CalendarDesc": "Affiche les dates hégiriennes ou persanes dans les en-têtes des discussions et les horodatages",
   "Cancel": "Annuler",
   "ChangesTab": "Modifications",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Rechercher des mises à jour",
   "CheckForUpdatesDesc": "Version actuelle : %s",
   "ClearAction": "Effacer",

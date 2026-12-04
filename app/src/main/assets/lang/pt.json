@@ -32,6 +32,8 @@
   "CalendarDesc": "Exibe datas da Hégira ou persas nos cabeçalhos das conversas e nos carimbos de data/hora",
   "Cancel": "Cancelar",
   "ChangesTab": "Alterações",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Verificar atualizações",
   "CheckForUpdatesDesc": "Versão atual: %s",
   "ClearAction": "Limpar",

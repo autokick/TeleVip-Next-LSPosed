@@ -32,6 +32,8 @@
   "CalendarDesc": "نمایش تاریخ هجری یا شمسی در سربرگ چت‌ها و زمان پیام‌ها",
   "Cancel": "انصراف",
   "ChangesTab": "تغییرات",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "بررسی به‌روزرسانی",
   "CheckForUpdatesDesc": "نسخه فعلی: %s",
   "ClearAction": "پاک‌سازی",

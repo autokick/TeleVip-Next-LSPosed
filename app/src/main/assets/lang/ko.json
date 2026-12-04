@@ -32,6 +32,8 @@
   "CalendarDesc": "채팅 헤더와 타임스탬프에 히즈라력 또는 페르시아력 날짜를 표시합니다",
   "Cancel": "취소",
   "ChangesTab": "변경 사항",
+  "ChatBookmarks": "채팅 북마크",
+  "ChatBookmarksDesc": "마지막으로 읽거나 처리한 메시지 위치를 저장하고 그 지점으로 이동합니다. 네코그램·포크그램 전용이며 변경 후 재시작이 필요합니다.",
   "CheckForUpdates": "업데이트 확인",
   "CheckForUpdatesDesc": "현재 버전: %s",
   "ClearAction": "지우기",

@@ -32,6 +32,8 @@
   "CalendarDesc": "Hiển thị Hồi lịch hoặc lịch Ba Tư trên tiêu đề chat và thời gian tin nhắn",
   "Cancel": "Hủy",
   "ChangesTab": "Thay đổi",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Kiểm tra cập nhật",
   "CheckForUpdatesDesc": "Phiên bản hiện tại: %s",
   "ClearAction": "Dọn sạch",

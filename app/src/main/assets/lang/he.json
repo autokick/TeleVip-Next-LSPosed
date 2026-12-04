@@ -32,6 +32,8 @@
   "CalendarDesc": "הצגת תאריכים היג'ריים או פרסיים בכותרות צ'אט ובחותמות זמן",
   "Cancel": "ביטול",
   "ChangesTab": "שינויים",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "בדיקת עדכונים",
   "CheckForUpdatesDesc": "הגרסה הנוכחית: %s",
   "ClearAction": "ניקוי",

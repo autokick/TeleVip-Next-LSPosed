@@ -32,6 +32,8 @@
   "CalendarDesc": "在聊天标题和时间戳中显示伊斯兰历或波斯历",
   "Cancel": "取消",
   "ChangesTab": "变更",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "检查更新",
   "CheckForUpdatesDesc": "当前版本：%s",
   "ClearAction": "清理",

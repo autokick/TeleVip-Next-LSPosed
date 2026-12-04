@@ -32,6 +32,8 @@
   "CalendarDesc": "Приказује датуме по Хиџри или персијском календару у заглављима разговора и временским ознакама",
   "Cancel": "Откажи",
   "ChangesTab": "Измене",
+  "ChatBookmarks": "Chat Bookmarks",
+  "ChatBookmarksDesc": "Save your reading position and jump back to it. Nekogram and Forkgram only; restart required.",
   "CheckForUpdates": "Провери ажурирања",
   "CheckForUpdatesDesc": "Тренутна верзија: %s",
   "ClearAction": "Очисти",
